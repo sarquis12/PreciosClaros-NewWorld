@@ -1,0 +1,4 @@
+# Los CSV de entrada se guardan byte por byte, sin que Git convierta
+# finales de línea ni toque el encoding. super_b.csv es Windows-1252 con CRLF
+# a propósito: si Git lo "arreglara", dejaría de ser un dato sucio real.
+datos/entrada/*.csv -text
