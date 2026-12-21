@@ -57,6 +57,27 @@ confirmación de Elias antes de programarse).
 | D24 | Los precios de un origen y su fila de conciliación se guardan en una sola transacción | Una transacción por fila: más lento y deja estados a medias. Es la base para la reanudación de la etapa 5. |
 | D25 | Comando por consola con `argparse`: `python -m carrito cargar` | Click o Typer: otra dependencia para lo mismo. |
 
+## Tomadas antes de la etapa 4 (confirmadas por Elias)
+
+| # | Decisión | Motivo |
+|---|---|---|
+| D26 | El precio en el JSON de la API viene como texto y se lee con `Decimal` | Un número JSON se convierte en `float` y podría perder centavos. |
+| D27 | La API sirve 42 registros de un JSON propio, con casos sucios que pasan por las mismas reglas | Demuestra que las reglas no dependen del origen. |
+| D28 | Cursor = offset en base64, páginas de 10 | Opaco para el cliente y fácil de explicar. |
+| D29 | Hasta 5 intentos por página; `Retry-After` si viene, si no 1, 2, 4 y 8 s; después, error claro | Respeta lo que pide el servidor y no se queda reintentando para siempre. |
+| D30 | Cliente HTTP con `httpx` | FastAPI ya lo usa para su cliente de pruebas: los tests levantan la API en memoria. |
+
+## Tomadas en la etapa 4 (a revisar por Elias)
+
+| # | Decisión | Alternativa descartada |
+|---|---|---|
+| D31 | La API ordena por (`actualizado_en`, EAN) antes de paginar | Sin orden fijo, el mismo offset podría devolver otros registros entre pedidos. |
+| D32 | La fecha de la API trae hora; se valida completa y se guarda solo el día | Guardar fecha y hora solo para el Súper C: dos formatos en la misma columna. La hora se va a usar en la etapa 6 para el watermark. |
+| D33 | La «línea» de un registro de la API en `rechazados.csv` es su posición en la respuesta | Agregar otra columna solo para la API. |
+| D34 | Si la API falla, la corrida queda `fallida` y lo cargado de los archivos se conserva | Deshacer también los archivos: no hay motivo, cada origen es independiente. |
+| D35 | Las esperas por 429 se muestran en consola con `print` | `logging`: más configuración para el mismo resultado en un MVP. |
+| D36 | El cliente recibe `http` y `dormir` como parámetros | Esperas reales en los tests: tardarían segundos y no se podría verificar cuánto se esperó. |
+
 ## Agregadas al plan
 
 | # | Decisión | Motivo | Estado |

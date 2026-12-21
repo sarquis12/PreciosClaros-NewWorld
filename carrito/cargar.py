@@ -4,15 +4,51 @@ Por cada origen, los precios y su fila de conciliación se guardan en una sola
 transacción: o queda todo, o no queda nada.
 """
 
+import time
 from pathlib import Path
 
+import httpx
+
 from carrito import base, conciliacion
-from carrito.origenes import ORIGENES
-from carrito.procesar import Descarte, procesar_origen
+from carrito.cliente_api import ErrorDeApi, recorrer_paginas
+from carrito.origenes import ORIGENES, ORIGENES_API
+from carrito.procesar import Descarte, filas_de_api, procesar_filas, procesar_origen
 
 
-def cargar(raiz: Path, ruta_base: Path, carpeta_salida: Path) -> dict:
-    """Corre la carga completa. Devuelve un resumen con las rutas generadas."""
+def leer_api(origen, http: httpx.Client, dormir) -> list:
+    """Trae todos los registros de la API, página por página."""
+    registros = []
+    for pagina, _siguiente_cursor in recorrer_paginas(http, dormir=dormir):
+        registros.extend(pagina)
+    return registros
+
+
+def guardar_origen(conexion, corrida_id: int, nombre: str, resultado) -> dict:
+    """Upsert de las filas válidas y fila de conciliación, en una transacción."""
+    descartadas = list(resultado.descartadas)
+    with conexion:
+        cargadas = []
+        for precio in resultado.validas:
+            if base.guardar_precio(conexion, precio, corrida_id):
+                cargadas.append(precio)
+            else:
+                descartadas.append(
+                    Descarte(precio.linea, "la base tiene un precio más reciente", precio)
+                )
+        resultado.validas = cargadas
+        fila = conciliacion.calcular(nombre, resultado, descartadas)
+        base.guardar_conciliacion(conexion, {"corrida_id": corrida_id, **fila})
+    return fila
+
+
+def cargar(raiz: Path, ruta_base: Path, carpeta_salida: Path,
+           http: httpx.Client | None = None, dormir=time.sleep) -> dict:
+    """Corre la carga completa. Devuelve un resumen con las rutas generadas.
+
+    `http` y `dormir` se pueden reemplazar en las pruebas (API en memoria, sin esperas).
+    Si la API falla después de los reintentos, la corrida queda como 'fallida' y se
+    lanza ErrorDeApi. Los orígenes en archivo ya cargados quedan guardados.
+    """
     carpeta_salida.mkdir(parents=True, exist_ok=True)
     conexion = base.conectar(ruta_base)
     corrida_id = base.iniciar_corrida(conexion)
@@ -20,23 +56,22 @@ def cargar(raiz: Path, ruta_base: Path, carpeta_salida: Path) -> dict:
 
     filas_conciliacion = []
     rechazos = {}
-    for nombre, origen in ORIGENES.items():
-        resultado = procesar_origen(origen, raiz)
-        descartadas = list(resultado.descartadas)
-        with conexion:
-            cargadas = []
-            for precio in resultado.validas:
-                if base.guardar_precio(conexion, precio, corrida_id):
-                    cargadas.append(precio)
-                else:
-                    descartadas.append(
-                        Descarte(precio.linea, "la base tiene un precio más reciente", precio)
-                    )
-            resultado.validas = cargadas
-            fila = conciliacion.calcular(nombre, resultado, descartadas)
-            base.guardar_conciliacion(conexion, {"corrida_id": corrida_id, **fila})
-        filas_conciliacion.append(fila)
-        rechazos[nombre] = resultado.rechazadas
+    try:
+        for nombre, origen in ORIGENES.items():
+            resultado = procesar_origen(origen, raiz)
+            filas_conciliacion.append(guardar_origen(conexion, corrida_id, nombre, resultado))
+            rechazos[nombre] = resultado.rechazadas
+
+        for nombre, origen in ORIGENES_API.items():
+            cliente = http or httpx.Client(base_url=origen.url, timeout=10)
+            registros = leer_api(origen, cliente, dormir)
+            resultado = procesar_filas(origen, filas_de_api(origen, registros))
+            filas_conciliacion.append(guardar_origen(conexion, corrida_id, nombre, resultado))
+            rechazos[nombre] = resultado.rechazadas
+    except (ErrorDeApi, httpx.HTTPError):
+        base.terminar_corrida(conexion, corrida_id, estado="fallida")
+        conexion.close()
+        raise
 
     ruta_rechazados = carpeta_salida / f"rechazados_{corrida_id}.csv"
     conciliacion.escribir_rechazados(ruta_rechazados, corrida_id, rechazos)

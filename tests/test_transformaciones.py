@@ -109,6 +109,14 @@ def test_fecha_invalida(texto, formato, motivo):
         parsear_fecha(texto, formato)
 
 
+def test_fecha_con_hora_de_la_api():
+    assert parsear_fecha("2026-12-15T10:30:00Z", "AAAA-MM-DDTHH:MM:SSZ") == date(2026, 12, 15)
+    with pytest.raises(ErrorDeDato, match="fecha inválida"):
+        parsear_fecha("2026-02-30T10:00:00Z", "AAAA-MM-DDTHH:MM:SSZ")
+    with pytest.raises(ErrorDeDato, match="formato de fecha inesperado"):
+        parsear_fecha("2026-12-15", "AAAA-MM-DDTHH:MM:SSZ")
+
+
 def test_29_de_febrero_solo_en_bisiesto():
     assert parsear_fecha("29/02/2024", "DD/MM/AAAA") == date(2024, 2, 29)
     with pytest.raises(ErrorDeDato, match="fecha inválida"):

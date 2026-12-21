@@ -5,9 +5,13 @@ Comandos:
 """
 
 import argparse
+import sys
 from pathlib import Path
 
+import httpx
+
 from carrito.cargar import cargar
+from carrito.cliente_api import ErrorDeApi
 
 
 def main() -> None:
@@ -20,7 +24,15 @@ def main() -> None:
 
     args = parser.parse_args()
     if args.comando == "cargar":
-        r = cargar(Path("."), Path(args.base), Path(args.salida))
+        try:
+            r = cargar(Path("."), Path(args.base), Path(args.salida))
+        except ErrorDeApi as error:
+            sys.exit(f"ERROR: la API del Súper C falló: {error}")
+        except httpx.ConnectError:
+            sys.exit(
+                "ERROR: no se pudo conectar con la API del Súper C. "
+                "¿Está levantada? (uvicorn api_simulada.app:app --port 8000)"
+            )
         print(r["informe"])
         print(f"Informe guardado en:    {r['ruta_informe']}")
         print(f"Rechazados guardados en: {r['ruta_rechazados']}")

@@ -1,8 +1,8 @@
 # Carrito Justo *(nombre provisorio)*
 
-> **Estado:** etapa 3 de 8. Los dos archivos se limpian, se cargan en SQLite y cada
-> corrida deja un informe de conciliación y un archivo de rechazados. Todavía faltan la
-> API del tercer súper, la reanudación, la carga incremental, el comparador y el
+> **Estado:** etapa 4 de 8. Los dos archivos y la API simulada del Súper C se limpian,
+> se cargan en SQLite y cada corrida deja un informe de conciliación y un archivo de
+> rechazados. Todavía faltan la reanudación, la carga incremental, el comparador y el
 > `docker compose up`: se agregan en las próximas etapas.
 
 ## Cómo correrlo (por ahora)
@@ -11,9 +11,20 @@ Requiere Python 3.12 o superior.
 
 ```bash
 pip install -r requirements.txt
+
+# Terminal 1: la API simulada del Súper C
+uvicorn api_simulada.app:app --port 8000
+
+# Terminal 2: la carga
 python -m carrito cargar      # carga los precios y muestra el informe
-python -m pytest              # corre las pruebas
+python -m pytest              # corre las pruebas (no necesitan la API levantada)
 ```
+
+La API simulada se configura con variables de entorno: `API_PROB_429` (probabilidad de
+responder 429, por defecto 0.3), `API_RETRY_AFTER` (segundos, por defecto 1),
+`API_SEMILLA` (para repetir la misma secuencia de 429) y `API_TAMANO_PAGINA` (por
+defecto 10). El proceso de carga busca la API en `CARRITO_API_URL` (por defecto
+`http://localhost:8000`).
 
 Cada corrida genera, dentro de `salida/`:
 
@@ -55,12 +66,18 @@ PreciosClaros-NewWorld/
 │   ├── procesar.py         # lee un archivo, valida cada fila y deduplica
 │   ├── base.py             # esquema SQLite y upsert por (comercio, EAN)
 │   ├── conciliacion.py     # informe de conciliación y rechazados.csv
+│   ├── cliente_api.py      # cliente de la API: cursor y reintentos ante 429
 │   ├── cargar.py           # proceso de carga completo de una corrida
 │   └── __main__.py         # comandos de consola: python -m carrito ...
+├── api_simulada/
+│   ├── app.py              # API del Súper C (FastAPI): cursor, filtro desde y 429
+│   └── datos/super_c.json  # los registros que sirve, con casos sucios
 ├── tests/
 │   ├── test_transformaciones.py
 │   ├── test_procesar.py    # comprueba las tablas de datos sucios de este README
 │   ├── test_base.py        # upsert
+│   ├── test_api_simulada.py
+│   ├── test_cliente_api.py # Retry-After, espera exponencial y límite de intentos
 │   └── test_conciliacion.py
 ├── docs/                   # documentación del proceso: etapas, decisiones, uso de IA
 └── datos/
@@ -70,7 +87,7 @@ PreciosClaros-NewWorld/
         └── super_b.csv     # Súper B: Windows-1252, separador punto y coma, CRLF
 ```
 
-El tercer supermercado (Súper C) llega por una API simulada que se agrega en la etapa 4.
+El tercer supermercado (Súper C) llega por la API simulada de `api_simulada/`.
 
 ## Fuentes de datos
 
@@ -81,12 +98,16 @@ tienen dígito verificador válido, pero no corresponden a productos reales.
 |---|---|---|---|---|---|
 | Súper A | `super_a.csv` | UTF-8 | `,` | `1019.70` (punto decimal) | `AAAA-MM-DD` |
 | Súper B | `super_b.csv` | Windows-1252 | `;` | `1.234,50` (punto de miles, coma decimal) | `DD/MM/AAAA` |
-| Súper C | API (etapa 4) | JSON / UTF-8 | — | — | — |
+| Súper C | API `GET /precios` | JSON / UTF-8 | — | `"1234.50"` (texto, punto decimal) | `AAAA-MM-DDTHH:MM:SSZ` |
 
 Cada archivo usa nombres de columna distintos, como pasa con exportaciones reales:
 
 - Súper A: `ean,descripcion,precio,actualizado`
 - Súper B: `EAN;Descripción;Precio;Fecha Actualización`
+- Súper C: `ean`, `nombre`, `precio`, `actualizado_en`
+
+El precio de la API viene como texto y no como número JSON: un número JSON se lee como
+`float` y podría perder centavos.
 
 ## Datos sucios incluidos
 
@@ -122,7 +143,22 @@ Cuenta esperada: **42 = 34 cargadas + 6 rechazadas + 2 descartadas**.
 
 Cuenta esperada: **41 = 34 cargadas + 5 rechazadas + 2 descartadas**.
 
-Además, todo el archivo tiene montos con formato `1.234,50` y tildes y eñes (MAÍZ,
+**API del Súper C** (42 registros en `api_simulada/datos/super_c.json`). La API los
+ordena por `actualizado_en` y EAN; como «línea» se usa la posición del registro en la
+respuesta, contando todas las páginas.
+
+| Registro | Problema | Resultado esperado |
+|---|---|---|
+| Harina de trigo (repetido) | Copia exacta de otro registro | Descartado: duplicado exacto |
+| Azúcar con fecha `2026-12-01` | Mismo EAN que otro registro más reciente | Descartado: versión anterior |
+| EAN `7790000000400` | Dígito verificador incorrecto | Rechazado: EAN inválido |
+| Jabón de tocador | `precio: null` | Rechazado: precio vacío |
+| Shampoo | Fecha `2026-02-30T12:00:00Z` | Rechazado: fecha inválida |
+| Pasta dental | Precio `"1.799,00"` (formato de otro origen) | Rechazado: precio no numérico |
+
+Cuenta esperada: **42 = 36 cargadas + 4 rechazadas + 2 descartadas**.
+
+Además, todo el archivo del Súper B tiene montos con formato `1.234,50` y tildes y eñes (MAÍZ,
 MOÑITO, ÑOQUIS) codificadas en Windows-1252: si se lee como UTF-8, falla o muestra
 caracteres rotos.
 
@@ -148,6 +184,19 @@ Están en `carrito/transformaciones.py` y `carrito/procesar.py`, y cada una tien
 8. **Carga (upsert):** se guarda un precio por (comercio, EAN). Un precio reemplaza al
    guardado solo si su fecha es igual o más reciente. Si la base ya tiene uno más
    reciente, la fila se descarta con el motivo «la base tiene un precio más reciente».
+
+## API simulada y reintentos
+
+`GET /precios?cursor=&desde=` devuelve `{"datos": [...], "siguiente_cursor": ...}`. El
+cursor es opaco (el offset codificado en base64) y es `null` en la última página. `desde`
+filtra por `actualizado_en`. Con probabilidad `API_PROB_429`, la API responde `429 Too
+Many Requests` con `Retry-After`.
+
+El cliente (`carrito/cliente_api.py`) hace hasta 5 intentos por página. Ante un 429
+espera los segundos de `Retry-After`; si no viene, espera 1, 2, 4 y 8 segundos. Cada
+espera se muestra en consola. Si se agotan los intentos, la corrida termina con un
+error claro y queda marcada como `fallida`. Los orígenes en archivo que ya se habían
+cargado quedan guardados.
 
 ## Conciliación
 

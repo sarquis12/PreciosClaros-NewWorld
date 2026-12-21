@@ -1,10 +1,11 @@
-"""Configuración de cada origen de datos en archivo.
+"""Configuración de cada origen de datos: archivos CSV y la API del Súper C.
 
 Cada comercio exporta su CSV a su manera. En vez de adivinar el formato, cada origen
 lo declara acá: encoding, separador, nombre de cada columna y formato de precio y fecha.
 Agregar un comercio nuevo es agregar una entrada a ORIGENES.
 """
 
+import os
 from dataclasses import dataclass
 
 
@@ -47,5 +48,30 @@ ORIGENES = {
         },
         formato_precio="coma_decimal",
         formato_fecha="DD/MM/AAAA",
+    ),
+}
+
+
+@dataclass(frozen=True)
+class OrigenApi:
+    comercio: str
+    url: str             # dirección base de la API
+    columnas: dict       # campo del JSON -> nombre común
+    formato_precio: str
+    formato_fecha: str
+
+
+ORIGENES_API = {
+    "super_c": OrigenApi(
+        comercio="super_c",
+        url=os.environ.get("CARRITO_API_URL", "http://localhost:8000"),
+        columnas={
+            "ean": "ean",
+            "nombre": "descripcion",
+            "precio": "precio",  # viene como texto ("1234.50") para no pasar por float
+            "actualizado_en": "fecha",
+        },
+        formato_precio="punto_decimal",
+        formato_fecha="AAAA-MM-DDTHH:MM:SSZ",
     ),
 }

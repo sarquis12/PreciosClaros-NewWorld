@@ -116,3 +116,21 @@ def test_deduplicar_no_toca_eans_distintos():
     conservados, descartados = deduplicar([a, b])
     assert conservados == [a, b]
     assert descartados == []
+
+
+# --- Registros de la API ----------------------------------------------------------
+
+def test_registros_de_la_api_pasan_por_las_mismas_reglas():
+    from carrito.origenes import ORIGENES_API
+    from carrito.procesar import filas_de_api, procesar_filas
+
+    origen = ORIGENES_API["super_c"]
+    registros = [
+        {"ean": "7790000000010", "nombre": "Arroz", "precio": "1500.00", "actualizado_en": "2026-12-15T10:00:00Z"},
+        {"ean": "7790000000027", "nombre": "Fideos", "precio": None, "actualizado_en": "2026-12-15T10:00:00Z"},
+        {"ean": "7790000000034", "nombre": "Moñito", "precio": "900.00", "actualizado_en": "2026-02-30T10:00:00Z"},
+    ]
+    r = procesar_filas(origen, filas_de_api(origen, registros))
+    assert [p.ean for p in r.validas] == ["7790000000010"]
+    assert r.validas[0].fecha == date(2026, 12, 15)
+    assert motivos(r.rechazadas) == {2: "precio vacío", 3: "fecha inválida"}

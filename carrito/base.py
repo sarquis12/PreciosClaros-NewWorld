@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS corridas (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     inicio  TEXT NOT NULL,
     fin     TEXT,
-    estado  TEXT NOT NULL  -- 'en curso' o 'completa'
+    estado  TEXT NOT NULL  -- 'en curso', 'completa' o 'fallida'
 );
 
 CREATE TABLE IF NOT EXISTS conciliacion (
@@ -79,11 +79,11 @@ def iniciar_corrida(conexion: sqlite3.Connection) -> int:
     return cursor.lastrowid
 
 
-def terminar_corrida(conexion: sqlite3.Connection, corrida_id: int) -> None:
+def terminar_corrida(conexion: sqlite3.Connection, corrida_id: int, estado: str = "completa") -> None:
     with conexion:
         conexion.execute(
-            "UPDATE corridas SET fin = ?, estado = 'completa' WHERE id = ?",
-            (ahora(), corrida_id),
+            "UPDATE corridas SET fin = ?, estado = ? WHERE id = ?",
+            (ahora(), estado, corrida_id),
         )
 
 

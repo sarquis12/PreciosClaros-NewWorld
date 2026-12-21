@@ -6,7 +6,7 @@ se pueden probar una por una (tests/test_transformaciones.py).
 """
 
 import re
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 
@@ -95,10 +95,14 @@ def monto_de_control(texto: str, formato: str) -> int | None:
 
 _FECHA_ISO = re.compile(r"(\d{4})-(\d{2})-(\d{2})")   # AAAA-MM-DD
 _FECHA_AR = re.compile(r"(\d{2})/(\d{2})/(\d{4})")    # DD/MM/AAAA
+_FECHA_HORA_UTC = re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z")  # API
 
 
 def parsear_fecha(texto: str, formato: str) -> date:
     """Convierte la fecha según el único formato aceptado para el origen.
+
+    En la API la fecha trae hora (AAAA-MM-DDTHH:MM:SSZ); se valida completa y se
+    guarda solo el día, igual que en los archivos.
 
     Distingue dos errores: el texto no tiene la forma esperada ("formato de fecha
     inesperado") o la tiene pero la fecha no existe, como 31/02 o mes 13 ("fecha
@@ -118,6 +122,14 @@ def parsear_fecha(texto: str, formato: str) -> date:
         if not partes:
             raise ErrorDeDato("formato de fecha inesperado")
         dia, mes, anio = partes.groups()
+    elif formato == "AAAA-MM-DDTHH:MM:SSZ":
+        partes = _FECHA_HORA_UTC.fullmatch(valor)
+        if not partes:
+            raise ErrorDeDato("formato de fecha inesperado")
+        try:
+            return datetime(*(int(x) for x in partes.groups())).date()
+        except ValueError:
+            raise ErrorDeDato("fecha inválida") from None
     else:
         raise ValueError(f"formato de fecha desconocido: {formato}")
 

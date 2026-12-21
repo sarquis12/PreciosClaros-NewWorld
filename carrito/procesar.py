@@ -1,4 +1,4 @@
-"""Procesa un archivo de un origen: lo lee, valida cada fila y deduplica.
+"""Procesa un origen (archivo o API): valida cada fila y deduplica.
 
 El resultado separa cada fila de origen en exactamente uno de tres grupos:
   - validas:      pasan todas las reglas (en la etapa 3 se cargan en la base)
@@ -76,7 +76,21 @@ def leer_filas(origen: Origen, raiz: Path = Path(".")):
             yield lector.line_num, comun
 
 
-def validar_fila(origen: Origen, linea: int, fila: dict) -> Precio:
+def filas_de_api(origen, registros):
+    """Convierte los registros JSON de la API al mismo formato que leer_filas.
+
+    El "número de línea" de un registro de la API es su posición en la respuesta
+    (1, 2, 3...), contando todas las páginas. Un valor null se trata como vacío.
+    """
+    for numero, registro in enumerate(registros, start=1):
+        comun = {}
+        for campo, nuevo in origen.columnas.items():
+            valor = registro.get(campo)
+            comun[nuevo] = "" if valor is None else str(valor)
+        yield numero, comun
+
+
+def validar_fila(origen, linea: int, fila: dict) -> Precio:
     """Aplica las reglas campo por campo. Lanza ErrorDeDato con el primer motivo."""
     return Precio(
         comercio=origen.comercio,
@@ -125,9 +139,18 @@ def deduplicar(precios: list) -> tuple[list, list]:
 
 
 def procesar_origen(origen: Origen, raiz: Path = Path(".")) -> Resultado:
+    """Procesa un origen en archivo CSV."""
+    return procesar_filas(origen, leer_filas(origen, raiz))
+
+
+def procesar_filas(origen, filas) -> Resultado:
+    """Valida y deduplica filas ya leídas: (número de línea, fila con nombres comunes).
+
+    Es igual para archivos y para la API: solo cambia de dónde vienen las filas.
+    """
     resultado = Resultado()
     validas = []
-    for linea, fila in leer_filas(origen, raiz):
+    for linea, fila in filas:
         resultado.filas_origen += 1
         monto = monto_de_control(fila["precio"], origen.formato_precio)
         if monto is None:
