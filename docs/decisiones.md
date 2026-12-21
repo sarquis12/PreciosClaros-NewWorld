@@ -39,6 +39,24 @@ confirmación de Elias antes de programarse).
 | D15 | Se distinguen «formato de fecha inesperado» (no tiene la forma del origen) y «fecha inválida» (tiene la forma pero no existe) | Un único motivo «fecha inválida»: da menos información a quien corrige el archivo. |
 | D16 | La configuración de cada origen (encoding, separador, columnas, formatos) vive en `carrito/origenes.py`, como código | Un archivo YAML/JSON de configuración: agrega una dependencia o un parser y no aporta en un MVP de dos archivos. |
 
+## Tomadas antes de la etapa 3 (confirmadas por Elias)
+
+| # | Decisión | Motivo |
+|---|---|---|
+| D18 | El upsert reemplaza un precio solo si la fecha que llega es igual o más reciente | Un archivo viejo no pisa un precio más nuevo. La fila no aceptada se cuenta como descartada. |
+| D19 | `rechazados_<n>.csv` por corrida, separador `;`, UTF-8 con BOM | Excel en español lo abre con tildes correctas y cada dato en su columna. |
+| D20 | Las descartadas se cuentan en el informe pero no van a rechazados | No hay nada que corregir en el origen. |
+| D21 | En la suma de control, un monto ilegible suma 0 y se informa la cantidad | La suma de origen cuadra siempre y no se esconde la fila. |
+| D22 | Informe por consola, en `salida/informe_<n>.txt` y en las tablas `corridas` y `conciliacion` | Se ve al correr, queda como archivo y hay historial consultable. |
+
+## Tomadas en la etapa 3 (a revisar por Elias)
+
+| # | Decisión | Alternativa descartada |
+|---|---|---|
+| D23 | La conciliación de cada corrida se guarda en una tabla aparte, `conciliacion`, con una fila por (corrida, comercio). `corridas` guarda solo inicio, fin y estado | Todo en `corridas`: necesitaría columnas por comercio y no escala al agregar el Súper C. |
+| D24 | Los precios de un origen y su fila de conciliación se guardan en una sola transacción | Una transacción por fila: más lento y deja estados a medias. Es la base para la reanudación de la etapa 5. |
+| D25 | Comando por consola con `argparse`: `python -m carrito cargar` | Click o Typer: otra dependencia para lo mismo. |
+
 ## Agregadas al plan
 
 | # | Decisión | Motivo | Estado |

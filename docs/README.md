@@ -16,7 +16,7 @@ cada decisión tenga su porqué escrito.
 |---|---|---|
 | 1 | Estructura del repo, README inicial y datos sucios | Hecha |
 | 2 | Transformaciones (encoding, montos, fechas, normalización, deduplicación) y tests | Hecha |
-| 3 | Carga en SQLite con upsert, informe de conciliación y rechazados | Pendiente |
+| 3 | Carga en SQLite con upsert, informe de conciliación y rechazados | Hecha |
 | 4 | API simulada y cliente con reintentos que respetan Retry-After | Pendiente |
 | 5 | Reanudación tras un corte, con script y prueba | Pendiente |
 | 6 | Carga incremental y comparador del carrito | Pendiente |

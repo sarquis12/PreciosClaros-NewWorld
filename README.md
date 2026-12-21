@@ -1,17 +1,27 @@
 # Carrito Justo *(nombre provisorio)*
 
-> **Estado:** etapa 2 de 8. Están programadas y probadas las reglas de limpieza de los
-> archivos. Todavía no hay carga en base ni comando para levantar todo: se agregan en
-> las próximas etapas.
+> **Estado:** etapa 3 de 8. Los dos archivos se limpian, se cargan en SQLite y cada
+> corrida deja un informe de conciliación y un archivo de rechazados. Todavía faltan la
+> API del tercer súper, la reanudación, la carga incremental, el comparador y el
+> `docker compose up`: se agregan en las próximas etapas.
 
-## Correr las pruebas
+## Cómo correrlo (por ahora)
 
 Requiere Python 3.12 o superior.
 
 ```bash
 pip install -r requirements.txt
-python -m pytest
+python -m carrito cargar      # carga los precios y muestra el informe
+python -m pytest              # corre las pruebas
 ```
+
+Cada corrida genera, dentro de `salida/`:
+
+| Archivo | Contenido |
+|---|---|
+| `carrito.db` | Base SQLite con los precios vigentes, las corridas y su conciliación |
+| `informe_<n>.txt` | Informe de conciliación de la corrida `n` (el mismo que se muestra en consola) |
+| `rechazados_<n>.csv` | Una fila por cada fila rechazada, con el motivo. Separador `;`, UTF-8 con BOM (abre bien en Excel) |
 
 ## El problema
 
@@ -42,10 +52,16 @@ PreciosClaros-NewWorld/
 ├── carrito/
 │   ├── origenes.py         # cómo es el archivo de cada comercio (encoding, columnas, formatos)
 │   ├── transformaciones.py # reglas por campo: EAN, precio, fecha, descripción
-│   └── procesar.py         # lee un archivo, valida cada fila y deduplica
+│   ├── procesar.py         # lee un archivo, valida cada fila y deduplica
+│   ├── base.py             # esquema SQLite y upsert por (comercio, EAN)
+│   ├── conciliacion.py     # informe de conciliación y rechazados.csv
+│   ├── cargar.py           # proceso de carga completo de una corrida
+│   └── __main__.py         # comandos de consola: python -m carrito ...
 ├── tests/
 │   ├── test_transformaciones.py
-│   └── test_procesar.py    # comprueba las tablas de datos sucios de este README
+│   ├── test_procesar.py    # comprueba las tablas de datos sucios de este README
+│   ├── test_base.py        # upsert
+│   └── test_conciliacion.py
 ├── docs/                   # documentación del proceso: etapas, decisiones, uso de IA
 └── datos/
     ├── catalogo.csv        # los 40 productos del MVP, identificados por EAN
@@ -113,7 +129,6 @@ caracteres rotos.
 ## Reglas de limpieza
 
 Están en `carrito/transformaciones.py` y `carrito/procesar.py`, y cada una tiene pruebas.
-La carga en base y el archivo de rechazados llegan en la etapa 3.
 
 1. **Encoding:** cada origen declara su encoding y se lee con ese. No se intenta adivinar.
 2. **EAN:** tiene que tener 13 dígitos y un dígito verificador válido. Si no, la fila se
@@ -130,8 +145,24 @@ La carga en base y el archivo de rechazados llegan en la etapa 3.
 7. **Mismo EAN con datos distintos:** se conserva la fila con la fecha más reciente y la
    otra se descarta como versión anterior. Si las fechas son iguales, gana la última del
    archivo.
-8. **Conciliación:** filas de origen = cargadas + rechazadas + descartadas. Cada rechazo
-   va al archivo de rechazados con el motivo.
+8. **Carga (upsert):** se guarda un precio por (comercio, EAN). Un precio reemplaza al
+   guardado solo si su fecha es igual o más reciente. Si la base ya tiene uno más
+   reciente, la fila se descarta con el motivo «la base tiene un precio más reciente».
+
+## Conciliación
+
+Cada corrida verifica, por origen, que no se perdió ni se inventó ninguna fila:
+
+- **Conteos:** filas de origen = cargadas + rechazadas + descartadas.
+- **Sumas de control:** suma de montos de origen = suma cargadas + suma rechazadas +
+  suma descartadas. Cada fila suma su monto tal como vino, aunque se rechace (un precio
+  negativo resta). Si el monto no se puede leer (vacío, «precio a confirmar») suma 0, y
+  el informe dice cuántas filas fueron así.
+
+El informe marca cada origen con `CUADRA` o `NO CUADRA` y queda guardado en la tabla
+`conciliacion` de la base. Las filas rechazadas van a `rechazados_<n>.csv` con el valor
+original de cada campo, para buscarlas y corregirlas en el archivo de origen. Las
+descartadas no van a ese archivo porque no hay nada que corregir: solo se cuentan.
 
 ## Qué queda para después del MVP
 
