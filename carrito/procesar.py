@@ -15,6 +15,7 @@ from pathlib import Path
 from carrito.origenes import Origen
 from carrito.transformaciones import (
     ErrorDeDato,
+    monto_de_control,
     normalizar_descripcion,
     parsear_fecha,
     parsear_precio,
@@ -37,6 +38,7 @@ class Rechazo:
     linea: int
     motivo: str
     fila: dict  # la fila tal como vino, para poder corregirla en el origen
+    monto_control: int | None = None  # ver transformaciones.monto_de_control
 
 
 @dataclass
@@ -49,6 +51,8 @@ class Descarte:
 @dataclass
 class Resultado:
     filas_origen: int = 0
+    suma_origen: int = 0     # suma de control de todas las filas, en centavos
+    filas_sin_monto: int = 0  # filas cuyo monto no se pudo leer (suman 0)
     validas: list = field(default_factory=list)
     rechazadas: list = field(default_factory=list)
     descartadas: list = field(default_factory=list)
@@ -125,9 +129,14 @@ def procesar_origen(origen: Origen, raiz: Path = Path(".")) -> Resultado:
     validas = []
     for linea, fila in leer_filas(origen, raiz):
         resultado.filas_origen += 1
+        monto = monto_de_control(fila["precio"], origen.formato_precio)
+        if monto is None:
+            resultado.filas_sin_monto += 1
+        else:
+            resultado.suma_origen += monto
         try:
             validas.append(validar_fila(origen, linea, fila))
         except ErrorDeDato as error:
-            resultado.rechazadas.append(Rechazo(linea, str(error), fila))
+            resultado.rechazadas.append(Rechazo(linea, str(error), fila, monto))
     resultado.validas, resultado.descartadas = deduplicar(validas)
     return resultado

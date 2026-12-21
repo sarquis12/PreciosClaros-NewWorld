@@ -46,11 +46,12 @@ _PRECIO_PUNTO = re.compile(r"-?\d+(\.\d{1,2})?")
 _PRECIO_COMA = re.compile(r"-?(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?")
 
 
-def parsear_precio(texto: str, formato: str) -> int:
-    """Convierte el precio del archivo a centavos enteros: "1.234,50" -> 123450.
+def texto_a_centavos(texto: str, formato: str) -> int:
+    """Convierte el monto del archivo a centavos enteros: "1.234,50" -> 123450.
 
-    Se usa Decimal y nunca float: float no representa exacto 0,10 y las sumas de
-    control de la conciliación dejarían de cuadrar por centavos.
+    No juzga si el monto tiene sentido (acepta negativos y cero): solo si se puede
+    leer. Se usa Decimal y nunca float: float no representa exacto 0,10 y las sumas
+    de control de la conciliación dejarían de cuadrar por centavos.
     """
     valor = texto.strip()
     if valor == "":
@@ -66,10 +67,28 @@ def parsear_precio(texto: str, formato: str) -> int:
         numero = Decimal(valor.replace(".", "").replace(",", "."))
     else:
         raise ValueError(f"formato de precio desconocido: {formato}")
-
-    if numero <= 0:
-        raise ErrorDeDato("precio no positivo")
     return int(numero * 100)
+
+
+def parsear_precio(texto: str, formato: str) -> int:
+    """Regla del precio: tiene que poder leerse y ser mayor que cero."""
+    centavos = texto_a_centavos(texto, formato)
+    if centavos <= 0:
+        raise ErrorDeDato("precio no positivo")
+    return centavos
+
+
+def monto_de_control(texto: str, formato: str) -> int | None:
+    """Monto que la fila aporta a la suma de control de la conciliación.
+
+    Es el monto tal como vino, aunque la fila se rechace (un precio negativo suma
+    negativo). Si no se puede leer (vacío o "precio a confirmar") devuelve None: suma 0
+    y el informe lo cuenta como fila sin monto.
+    """
+    try:
+        return texto_a_centavos(texto, formato)
+    except ErrorDeDato:
+        return None
 
 
 # --- Fecha ------------------------------------------------------------------------

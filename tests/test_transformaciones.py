@@ -7,6 +7,7 @@ import pytest
 from carrito.transformaciones import (
     ErrorDeDato,
     digito_verificador_ean13,
+    monto_de_control,
     normalizar_descripcion,
     parsear_fecha,
     parsear_precio,
@@ -118,3 +119,18 @@ def test_29_de_febrero_solo_en_bisiesto():
 
 def test_normalizar_descripcion():
     assert normalizar_descripcion("  CAFÉ   MOLIDO 250 G ") == "CAFÉ MOLIDO 250 G"
+
+
+# --- Monto de control (para la conciliación) ----------------------------------------
+
+@pytest.mark.parametrize(
+    "texto, formato, esperado",
+    [
+        ("1.234,50", "coma_decimal", 123450),
+        ("-2781.00", "punto_decimal", -278100),  # se rechaza, pero su monto se lee
+        ("", "punto_decimal", None),
+        ("precio a confirmar", "coma_decimal", None),
+    ],
+)
+def test_monto_de_control(texto, formato, esperado):
+    assert monto_de_control(texto, formato) == esperado
