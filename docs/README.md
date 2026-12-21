@@ -20,5 +20,6 @@ cada decisión tenga su porqué escrito.
 | 4 | API simulada y cliente con reintentos que respetan Retry-After | Pendiente |
 | 5 | Reanudación tras un corte, con script y prueba | Pendiente |
 | 6 | Carga incremental y comparador del carrito | Pendiente |
+| 6b | Front web separado del backend: API de consulta (FastAPI) y página HTML + JS sin framework | Pendiente |
 | 7 | README completo y MANUAL.md con capturas | Pendiente |
 | 8 | Ensayo de la defensa | Pendiente |

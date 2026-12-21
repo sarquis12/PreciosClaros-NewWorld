@@ -38,3 +38,9 @@ confirmación de Elias antes de programarse).
 | D14 | Se valida primero y se deduplica solo entre filas válidas. Una fila inválida repetida cuenta dos veces como rechazada. | Deduplicar antes de validar: una fila inválida repetida contaría una vez como rechazada y otra como descartada, lo que confunde el informe. |
 | D15 | Se distinguen «formato de fecha inesperado» (no tiene la forma del origen) y «fecha inválida» (tiene la forma pero no existe) | Un único motivo «fecha inválida»: da menos información a quien corrige el archivo. |
 | D16 | La configuración de cada origen (encoding, separador, columnas, formatos) vive en `carrito/origenes.py`, como código | Un archivo YAML/JSON de configuración: agrega una dependencia o un parser y no aporta en un MVP de dos archivos. |
+
+## Agregadas al plan
+
+| # | Decisión | Motivo | Estado |
+|---|---|---|---|
+| D17 | Front web separado del backend como etapa 6b: API de consulta en FastAPI sobre SQLite y una página estática HTML + JS sin framework, en su propio contenedor | El núcleo va primero; sin framework ni paso de build, cada línea se puede explicar en la defensa. Descartado React + Vite por sumar Node y más código. | Elegida por Elias |
