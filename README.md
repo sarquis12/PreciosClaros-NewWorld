@@ -1,8 +1,17 @@
 # Carrito Justo *(nombre provisorio)*
 
-> **Estado:** etapa 1 de 8. Por ahora el repositorio tiene solo la estructura y los
-> datos de entrada. Todavía no hay código para ejecutar: el comando para levantarlo
-> se agrega cuando exista.
+> **Estado:** etapa 2 de 8. Están programadas y probadas las reglas de limpieza de los
+> archivos. Todavía no hay carga en base ni comando para levantar todo: se agregan en
+> las próximas etapas.
+
+## Correr las pruebas
+
+Requiere Python 3.12 o superior.
+
+```bash
+pip install -r requirements.txt
+python -m pytest
+```
 
 ## El problema
 
@@ -28,6 +37,15 @@ PreciosClaros-NewWorld/
 ├── README.md
 ├── .gitignore
 ├── .gitattributes          # Git no toca los bytes de los CSV de entrada
+├── requirements.txt        # dependencias (por ahora solo pytest)
+├── pytest.ini
+├── carrito/
+│   ├── origenes.py         # cómo es el archivo de cada comercio (encoding, columnas, formatos)
+│   ├── transformaciones.py # reglas por campo: EAN, precio, fecha, descripción
+│   └── procesar.py         # lee un archivo, valida cada fila y deduplica
+├── tests/
+│   ├── test_transformaciones.py
+│   └── test_procesar.py    # comprueba las tablas de datos sucios de este README
 ├── docs/                   # documentación del proceso: etapas, decisiones, uso de IA
 └── datos/
     ├── catalogo.csv        # los 40 productos del MVP, identificados por EAN
@@ -92,23 +110,27 @@ Además, todo el archivo tiene montos con formato `1.234,50` y tildes y eñes (M
 MOÑITO, ÑOQUIS) codificadas en Windows-1252: si se lee como UTF-8, falla o muestra
 caracteres rotos.
 
-## Reglas de limpieza (a implementar en la etapa 2)
+## Reglas de limpieza
 
-Estas son las reglas que el proceso va a aplicar. Hoy son el diseño, no código.
+Están en `carrito/transformaciones.py` y `carrito/procesar.py`, y cada una tiene pruebas.
+La carga en base y el archivo de rechazados llegan en la etapa 3.
 
 1. **Encoding:** cada origen declara su encoding y se lee con ese. No se intenta adivinar.
 2. **EAN:** tiene que tener 13 dígitos y un dígito verificador válido. Si no, la fila se
    rechaza. El EAN es la identidad del producto; la descripción solo se usa para mostrar.
 3. **Precio:** se interpreta según el formato del origen (punto decimal en Súper A;
-   `1.234,50` en Súper B). Vacío, no numérico, cero o negativo se rechaza.
+   `1.234,50` en Súper B). Vacío, no numérico, cero o negativo se rechaza. Se guarda en
+   centavos enteros (`1.234,50` → `123450`), leído con `Decimal` y nunca con `float`.
 4. **Fecha:** cada origen tiene un único formato aceptado. Una fecha vacía, imposible
    (`31/02`, mes 13) o en otro formato se rechaza. No se acepta un formato alternativo
    porque una fecha como `05/06/2026` sería ambigua.
-5. **Duplicados exactos:** una fila idéntica a otra del mismo archivo se descarta.
-6. **Mismo EAN con datos distintos:** se conserva la fila con la fecha más reciente y la
+5. **Orden:** primero se valida cada fila; la deduplicación se hace solo entre las filas
+   válidas. Una fila inválida siempre cuenta como rechazada, aunque esté repetida.
+6. **Duplicados exactos:** una fila idéntica a otra del mismo archivo se descarta.
+7. **Mismo EAN con datos distintos:** se conserva la fila con la fecha más reciente y la
    otra se descarta como versión anterior. Si las fechas son iguales, gana la última del
    archivo.
-7. **Conciliación:** filas de origen = cargadas + rechazadas + descartadas. Cada rechazo
+8. **Conciliación:** filas de origen = cargadas + rechazadas + descartadas. Cada rechazo
    va al archivo de rechazados con el motivo.
 
 ## Qué queda para después del MVP
