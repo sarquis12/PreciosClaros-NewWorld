@@ -78,6 +78,25 @@ confirmación de Elias antes de programarse).
 | D35 | Las esperas por 429 se muestran en consola con `print` | `logging`: más configuración para el mismo resultado en un MVP. |
 | D36 | El cliente recibe `http` y `dormir` como parámetros | Esperas reales en los tests: tardarían segundos y no se podría verificar cuánto se esperó. |
 
+## Tomadas antes de la etapa 5 (confirmadas por Elias)
+
+| # | Decisión | Motivo |
+|---|---|---|
+| D37 | La API se descarga a `staging_api`, una página por transacción junto con el cursor de la siguiente; al completarse se procesa todo junto | Cargar página por página cambiaría la deduplicación: un duplicado en otra página ya no se detecta igual y los conteos variarían. |
+| D38 | Al volver a correr se retoma sola la última corrida sin terminar, con el mismo número | No hace falta ninguna opción; el informe queda con un solo número de corrida. |
+| D39 | La demostración es doble: prueba automática con corte simulado y `scripts/demostrar_reanudacion.py` con un kill real | La prueba es reproducible; el script sirve para mostrarlo en vivo. |
+| D40 | «Mismo resultado» = misma tabla de precios, misma conciliación, mismos rechazos y mismo `rechazados.csv` | Es lo que ve el usuario y lo que exige el informe. |
+
+## Tomadas en la etapa 5 (a revisar por Elias)
+
+| # | Decisión | Alternativa descartada |
+|---|---|---|
+| D41 | También se retoma una corrida `fallida` (la API agotó los reintentos), no solo una `en curso`. Reemplaza en parte a D34 | Empezar una corrida nueva: volvería a cargar los archivos y descartaría lo que ya bajó de la API. |
+| D42 | Los rechazos se guardan en una tabla `rechazos`, en la misma transacción que su origen. El informe y el CSV se arman desde la base al final | Armarlos desde memoria: tras un corte faltarían los rechazos de los orígenes cargados antes. |
+| D43 | El corte simulado es una excepción (`CorteSimulado`) que se lanza después de guardar la página N; desde consola se activa con `CARRITO_CORTAR_DESPUES_DE_PAGINA` | `os._exit` dentro de las pruebas: mataría también a pytest. El corte real lo cubre el script. |
+| D44 | El script de demostración usa páginas de 5 y 30 % de 429 | Con los valores por defecto la descarga dura menos de un segundo y no da tiempo a cortarla. |
+| D45 | `staging_api` se conserva después de procesar | Borrarla: se pierde el registro de lo que mandó la API en cada corrida. Son pocas filas. |
+
 ## Agregadas al plan
 
 | # | Decisión | Motivo | Estado |

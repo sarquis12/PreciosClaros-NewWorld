@@ -1,9 +1,10 @@
 # Carrito Justo *(nombre provisorio)*
 
-> **Estado:** etapa 4 de 8. Los dos archivos y la API simulada del Súper C se limpian,
+> **Estado:** etapa 5 de 8. Los dos archivos y la API simulada del Súper C se limpian,
 > se cargan en SQLite y cada corrida deja un informe de conciliación y un archivo de
-> rechazados. Todavía faltan la reanudación, la carga incremental, el comparador y el
-> `docker compose up`: se agregan en las próximas etapas.
+> rechazados. Si la carga se corta, la siguiente ejecución la retoma sin duplicar.
+> Todavía faltan la carga incremental, el comparador y el `docker compose up`: se
+> agregan en las próximas etapas.
 
 ## Cómo correrlo (por ahora)
 
@@ -18,6 +19,9 @@ uvicorn api_simulada.app:app --port 8000
 # Terminal 2: la carga
 python -m carrito cargar      # carga los precios y muestra el informe
 python -m pytest              # corre las pruebas (no necesitan la API levantada)
+
+# Demostración de la reanudación (levanta su propia API en el puerto 8765)
+python scripts/demostrar_reanudacion.py
 ```
 
 La API simulada se configura con variables de entorno: `API_PROB_429` (probabilidad de
@@ -67,8 +71,11 @@ PreciosClaros-NewWorld/
 │   ├── base.py             # esquema SQLite y upsert por (comercio, EAN)
 │   ├── conciliacion.py     # informe de conciliación y rechazados.csv
 │   ├── cliente_api.py      # cliente de la API: cursor y reintentos ante 429
-│   ├── cargar.py           # proceso de carga completo de una corrida
+│   ├── cargar.py           # proceso de carga completo de una corrida, con reanudación
+│   ├── verificacion.py     # foto de una base para comparar dos cargas
 │   └── __main__.py         # comandos de consola: python -m carrito ...
+├── scripts/
+│   └── demostrar_reanudacion.py  # mata una carga a mitad, la retoma y compara
 ├── api_simulada/
 │   ├── app.py              # API del Súper C (FastAPI): cursor, filtro desde y 429
 │   └── datos/super_c.json  # los registros que sirve, con casos sucios
@@ -78,7 +85,8 @@ PreciosClaros-NewWorld/
 │   ├── test_base.py        # upsert
 │   ├── test_api_simulada.py
 │   ├── test_cliente_api.py # Retry-After, espera exponencial y límite de intentos
-│   └── test_conciliacion.py
+│   ├── test_conciliacion.py
+│   └── test_reanudacion.py # cortar y retomar da el mismo resultado
 ├── docs/                   # documentación del proceso: etapas, decisiones, uso de IA
 └── datos/
     ├── catalogo.csv        # los 40 productos del MVP, identificados por EAN
@@ -196,7 +204,30 @@ El cliente (`carrito/cliente_api.py`) hace hasta 5 intentos por página. Ante un
 espera los segundos de `Retry-After`; si no viene, espera 1, 2, 4 y 8 segundos. Cada
 espera se muestra en consola. Si se agotan los intentos, la corrida termina con un
 error claro y queda marcada como `fallida`. Los orígenes en archivo que ya se habían
-cargado quedan guardados.
+cargado quedan guardados, y la próxima ejecución la retoma.
+
+## Reanudar tras un corte
+
+Si el proceso muere a mitad de una carga (se cierra la terminal, se corta la luz, se
+mata el proceso), la próxima vez que se corre `python -m carrito cargar` **retoma la
+misma corrida** y el resultado final es igual al de una carga sin cortes.
+
+- Cada archivo se guarda en una sola transacción: precios, rechazos y conciliación. O
+  queda todo o no queda nada. Al retomar, los archivos que ya tienen su conciliación en
+  esa corrida se saltean.
+- La API se descarga primero a una tabla intermedia (`staging_api`). Cada página se
+  guarda **junto con el cursor de la siguiente**, en la misma transacción. Al retomar, se
+  sigue desde ese cursor: ninguna página se pierde ni se guarda dos veces.
+- Cuando la descarga está completa, los registros se validan, se deduplican y se cargan
+  de una vez, igual que un archivo. Por eso un duplicado que cae en otra página se
+  detecta igual que sin cortes.
+- El informe y `rechazados.csv` se arman desde la base al final, así incluyen también lo
+  que se guardó antes del corte.
+
+Para probarlo a mano se puede cortar la carga después de N páginas de la API con
+`CARRITO_CORTAR_DESPUES_DE_PAGINA=2 python -m carrito cargar` y volver a correrla sin la
+variable. El script `scripts/demostrar_reanudacion.py` hace la prueba con un corte real
+(mata el proceso) y compara contra una carga sin cortes.
 
 ## Conciliación
 
