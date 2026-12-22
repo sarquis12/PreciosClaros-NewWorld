@@ -1,6 +1,7 @@
 """API simulada del Súper C.
 
 GET /precios?cursor=<opaco>&desde=<AAAA-MM-DDTHH:MM:SSZ>
+POST /simular-cambios   aplica datos/cambios.json: 3 precios nuevos y 1 producto nuevo
 
 Respuesta 200:
     {"datos": [ {ean, nombre, precio, actualizado_en}, ... ],
@@ -26,6 +27,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 
 DATOS = Path(__file__).parent / "datos" / "super_c.json"
+CAMBIOS = Path(__file__).parent / "datos" / "cambios.json"
 
 
 def codificar_cursor(offset: int) -> str:
@@ -44,11 +46,14 @@ def decodificar_cursor(cursor: str) -> int:
         raise HTTPException(status_code=400, detail="cursor inválido") from None
 
 
-def cargar_registros(ruta: Path = DATOS) -> list:
-    registros = json.loads(ruta.read_text(encoding="utf-8"))
+def ordenar(registros: list) -> list:
     # Orden estable: por fecha de actualización y EAN. Sin un orden fijo, el mismo
     # offset podría devolver otros registros entre un pedido y el siguiente.
     return sorted(registros, key=lambda r: (r["actualizado_en"] or "", r["ean"] or ""))
+
+
+def cargar_registros(ruta: Path = DATOS) -> list:
+    return ordenar(json.loads(ruta.read_text(encoding="utf-8")))
 
 
 def crear_app(
@@ -69,8 +74,20 @@ def crear_app(
         tamano_pagina = int(os.environ.get("API_TAMANO_PAGINA", "10"))
 
     azar = random.Random(semilla)
-    registros = cargar_registros(ruta_datos)
+    estado = {"registros": cargar_registros(ruta_datos), "cambios_aplicados": False}
     app = FastAPI(title="API simulada - Súper C")
+
+    @app.post("/simular-cambios")
+    def simular_cambios():
+        """Agrega las versiones nuevas de cambios.json, como si el súper hubiera
+        actualizado precios. Las versiones viejas quedan (como en un historial) y el
+        cliente se queda con la más reciente. Aplicarlo dos veces no hace nada."""
+        if estado["cambios_aplicados"]:
+            return {"aplicados": 0, "mensaje": "los cambios ya estaban aplicados"}
+        cambios = json.loads(CAMBIOS.read_text(encoding="utf-8"))
+        estado["registros"] = ordenar(estado["registros"] + cambios)
+        estado["cambios_aplicados"] = True
+        return {"aplicados": len(cambios)}
 
     @app.get("/precios")
     def precios(cursor: str | None = None, desde: str | None = None):
@@ -81,10 +98,10 @@ def crear_app(
                 headers={"Retry-After": str(retry_after)},
             )
 
-        seleccion = registros
+        seleccion = estado["registros"]
         if desde:
             # Comparar como texto funciona porque el formato ISO ordena igual que el tiempo.
-            seleccion = [r for r in registros if (r["actualizado_en"] or "") >= desde]
+            seleccion = [r for r in seleccion if (r["actualizado_en"] or "") >= desde]
 
         inicio = decodificar_cursor(cursor) if cursor else 0
         fin = inicio + tamano_pagina

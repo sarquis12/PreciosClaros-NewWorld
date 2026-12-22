@@ -8,9 +8,16 @@ correr se retoma la corrida que quedó sin terminar:
     siguiente en la misma transacción. Al retomar, sigue desde ese cursor.
   - cuando la descarga está completa, los registros se procesan y se guardan de una vez,
     igual que un archivo.
+
+Carga incremental (etapa 6):
+  - archivos: cada fila cargada deja su huella (hash). En la próxima corrida, una fila
+    con huella conocida va a «sin cambios» sin volver a procesarse.
+  - API: se guarda la fecha más nueva recibida (marca de agua) y la próxima corrida pide
+    `desde` = marca - MARGEN. Lo que vuelve por el margen cae en «sin cambios» por huella.
 """
 
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -19,14 +26,23 @@ from carrito import base, conciliacion
 from carrito.cliente_api import ErrorDeApi, recorrer_paginas
 from carrito.origenes import ORIGENES, ORIGENES_API
 from carrito.procesar import Descarte, filas_de_api, procesar_filas, procesar_origen
+from carrito.transformaciones import ErrorDeDato, parsear_fecha
+
+# Margen de solapamiento de la API: se vuelve a pedir la última hora ya recibida, por si
+# llegaron registros con una fecha igual o apenas anterior a la marca (por ejemplo,
+# cargados en el origen mientras se descargaba).
+MARGEN = timedelta(hours=1)
+FORMATO_API = "%Y-%m-%dT%H:%M:%SZ"
 
 
 class CorteSimulado(Exception):
     """Se lanza a propósito para probar la reanudación (ver `cortar_despues_de_pagina`)."""
 
 
-def guardar_origen(conexion, corrida_id: int, nombre: str, resultado) -> dict:
-    """Upsert de las válidas, rechazos y fila de conciliación, en una transacción."""
+def guardar_origen(conexion, corrida_id: int, nombre: str, resultado,
+                   marca_agua: str | None = None) -> dict:
+    """Upsert de las válidas, huellas, rechazos, conciliación y marca de agua, en una
+    transacción."""
     descartadas = list(resultado.descartadas)
     with conexion:
         cargadas = []
@@ -38,23 +54,52 @@ def guardar_origen(conexion, corrida_id: int, nombre: str, resultado) -> dict:
                     Descarte(precio.linea, "la base tiene un precio más reciente", precio)
                 )
         resultado.validas = cargadas
+        base.guardar_huellas(conexion, nombre, [p.huella for p in cargadas])
+        if marca_agua:
+            base.guardar_marca_agua(conexion, nombre, marca_agua)
         base.guardar_rechazos(conexion, corrida_id, nombre, resultado.rechazadas)
         fila = conciliacion.calcular(nombre, resultado, descartadas)
         base.guardar_conciliacion(conexion, {"corrida_id": corrida_id, **fila})
     return fila
 
 
+def calcular_desde(marca_agua: str | None) -> str | None:
+    """Qué pedirle a la API: la marca de agua menos el margen. Sin marca, todo."""
+    if marca_agua is None:
+        return None
+    return (datetime.strptime(marca_agua, FORMATO_API) - MARGEN).strftime(FORMATO_API)
+
+
+def nueva_marca_agua(origen, registros: list) -> str | None:
+    """La fecha más nueva entre los registros con fecha válida."""
+    validas = []
+    for r in registros:
+        try:
+            parsear_fecha(r.get("actualizado_en") or "", origen.formato_fecha)
+            validas.append(r["actualizado_en"])
+        except ErrorDeDato:
+            pass
+    return max(validas, default=None)
+
+
 def descargar_api(conexion, corrida_id: int, nombre: str, http: httpx.Client, dormir,
                   cortar_despues_de_pagina: int | None = None) -> None:
-    """Descarga la API a staging_api, retomando desde el último cursor guardado."""
+    """Descarga la API a staging_api, retomando desde el último cursor guardado.
+
+    `desde` sale de la marca de agua, que solo cambia cuando el origen termina de
+    guardarse: por eso al retomar se calcula igual y el cursor guardado sigue valiendo.
+    """
     cursor, completa, guardados = base.leer_progreso(conexion, corrida_id, nombre)
     if completa:
         return
     if guardados:
         print(f"  {nombre}: retomando la descarga después de {guardados} registros")
+    desde = calcular_desde(base.leer_marca_agua(conexion, nombre))
+    if desde and not guardados:
+        print(f"  {nombre}: carga incremental, pidiendo cambios desde {desde}")
 
     paginas = 0
-    for registros, siguiente in recorrer_paginas(http, cursor=cursor, dormir=dormir):
+    for registros, siguiente in recorrer_paginas(http, desde=desde, cursor=cursor, dormir=dormir):
         base.guardar_pagina(conexion, corrida_id, nombre, guardados + 1, registros, siguiente)
         guardados += len(registros)
         paginas += 1
@@ -86,7 +131,8 @@ def cargar(raiz: Path, ruta_base: Path, carpeta_salida: Path,
             if base.origen_guardado(conexion, corrida_id, nombre):
                 print(f"  {nombre}: ya cargado en esta corrida, se saltea")
                 continue
-            guardar_origen(conexion, corrida_id, nombre, procesar_origen(origen, raiz))
+            huellas = base.leer_huellas(conexion, nombre)
+            guardar_origen(conexion, corrida_id, nombre, procesar_origen(origen, raiz, huellas))
             print(f"  {nombre}: cargado")
 
         for nombre, origen in ORIGENES_API.items():
@@ -96,8 +142,10 @@ def cargar(raiz: Path, ruta_base: Path, carpeta_salida: Path,
             cliente = http or httpx.Client(base_url=origen.url, timeout=10)
             descargar_api(conexion, corrida_id, nombre, cliente, dormir, cortar_despues_de_pagina)
             registros = base.leer_staging(conexion, corrida_id, nombre)
-            resultado = procesar_filas(origen, filas_de_api(origen, registros))
-            guardar_origen(conexion, corrida_id, nombre, resultado)
+            huellas = base.leer_huellas(conexion, nombre)
+            resultado = procesar_filas(origen, filas_de_api(origen, registros), huellas)
+            guardar_origen(conexion, corrida_id, nombre, resultado,
+                           marca_agua=nueva_marca_agua(origen, registros))
             print(f"  {nombre}: cargado")
     except (ErrorDeApi, httpx.HTTPError):
         base.terminar_corrida(conexion, corrida_id, estado="fallida")

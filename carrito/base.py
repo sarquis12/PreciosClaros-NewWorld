@@ -7,6 +7,8 @@ Tablas:
   rechazos      las filas rechazadas de cada corrida, con su motivo
   staging_api   los registros de la API tal como llegaron, página por página
   progreso_api  hasta qué cursor se descargó la API en cada corrida
+  huellas       hash de cada fila ya cargada, por comercio (carga incremental)
+  marcas_agua   fecha más nueva recibida de cada API (carga incremental)
 """
 
 import json
@@ -37,11 +39,13 @@ CREATE TABLE IF NOT EXISTS conciliacion (
     comercio          TEXT    NOT NULL,
     filas_origen      INTEGER NOT NULL,
     cargadas          INTEGER NOT NULL,
+    sin_cambios       INTEGER NOT NULL,
     rechazadas        INTEGER NOT NULL,
     descartadas       INTEGER NOT NULL,
     filas_sin_monto   INTEGER NOT NULL,
     suma_origen       INTEGER NOT NULL,
     suma_cargadas     INTEGER NOT NULL,
+    suma_sin_cambios  INTEGER NOT NULL,
     suma_rechazadas   INTEGER NOT NULL,
     suma_descartadas  INTEGER NOT NULL,
     PRIMARY KEY (corrida_id, comercio)
@@ -75,6 +79,18 @@ CREATE TABLE IF NOT EXISTS progreso_api (
     siguiente_cursor  TEXT,              -- desde dónde seguir; NULL si ya terminó
     completa          INTEGER NOT NULL,  -- 1 cuando llegó la última página
     PRIMARY KEY (corrida_id, comercio)
+);
+
+-- Etapa 6: carga incremental.
+CREATE TABLE IF NOT EXISTS huellas (
+    comercio  TEXT NOT NULL,
+    huella    TEXT NOT NULL,  -- SHA-256 de la fila original
+    PRIMARY KEY (comercio, huella)
+);
+
+CREATE TABLE IF NOT EXISTS marcas_agua (
+    comercio  TEXT PRIMARY KEY,
+    valor     TEXT NOT NULL  -- AAAA-MM-DDTHH:MM:SSZ más nuevo recibido y válido
 );
 """
 
@@ -244,3 +260,31 @@ def leer_staging(conexion: sqlite3.Connection, corrida_id: int, comercio: str) -
         (corrida_id, comercio),
     ).fetchall()
     return [json.loads(f["registro"]) for f in filas]
+
+
+# --- Carga incremental (etapa 6) --------------------------------------------------
+
+def leer_huellas(conexion: sqlite3.Connection, comercio: str) -> frozenset:
+    filas = conexion.execute("SELECT huella FROM huellas WHERE comercio = ?", (comercio,))
+    return frozenset(f[0] for f in filas)
+
+
+def guardar_huellas(conexion: sqlite3.Connection, comercio: str, huellas) -> None:
+    conexion.executemany(
+        "INSERT OR IGNORE INTO huellas VALUES (?, ?)", [(comercio, h) for h in huellas]
+    )
+
+
+def leer_marca_agua(conexion: sqlite3.Connection, comercio: str) -> str | None:
+    fila = conexion.execute("SELECT valor FROM marcas_agua WHERE comercio = ?", (comercio,)).fetchone()
+    return fila[0] if fila else None
+
+
+def guardar_marca_agua(conexion: sqlite3.Connection, comercio: str, valor: str) -> None:
+    """Solo avanza: si ya hay una marca más nueva, la deja."""
+    conexion.execute(
+        """INSERT INTO marcas_agua VALUES (?, ?)
+           ON CONFLICT (comercio) DO UPDATE SET valor = excluded.valor
+           WHERE excluded.valor > marcas_agua.valor""",
+        (comercio, valor),
+    )

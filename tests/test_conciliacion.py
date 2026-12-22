@@ -26,12 +26,14 @@ def test_pesos_formato_argentino():
 
 def test_cuadra_detecta_diferencias():
     fila = {
-        "filas_origen": 10, "cargadas": 7, "rechazadas": 2, "descartadas": 1,
-        "suma_origen": 1000, "suma_cargadas": 700, "suma_rechazadas": 200, "suma_descartadas": 100,
+        "filas_origen": 12, "cargadas": 7, "sin_cambios": 2, "rechazadas": 2, "descartadas": 1,
+        "suma_origen": 1200, "suma_cargadas": 700, "suma_sin_cambios": 200,
+        "suma_rechazadas": 200, "suma_descartadas": 100,
     }
     assert cuadra(fila)
     assert not cuadra({**fila, "cargadas": 6})
     assert not cuadra({**fila, "suma_cargadas": 699})
+    assert not cuadra({**fila, "sin_cambios": 3})
 
 
 def correr(tmp_path, prob_429=0):

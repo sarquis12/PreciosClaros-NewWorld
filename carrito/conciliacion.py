@@ -1,8 +1,10 @@
 """Informe de conciliación y archivo de rechazados de una corrida.
 
 La conciliación comprueba que no se perdió ni se inventó ninguna fila:
-    filas de origen  = cargadas + rechazadas + descartadas
-    suma de origen   = suma cargadas + suma rechazadas + suma descartadas
+    filas de origen  = cargadas + sin cambios + rechazadas + descartadas
+    suma de origen   = suma de cada uno de esos cuatro grupos
+«Sin cambios» son las filas idénticas a otras ya cargadas en corridas anteriores
+(carga incremental, etapa 6).
 Las sumas son de los montos en centavos. Una fila cuyo monto no se puede leer suma 0
 y se informa aparte como «sin monto».
 """
@@ -21,19 +23,22 @@ def calcular(comercio: str, resultado, descartadas: list) -> dict:
         "comercio": comercio,
         "filas_origen": resultado.filas_origen,
         "cargadas": len(resultado.validas),
+        "sin_cambios": len(resultado.sin_cambios),
         "rechazadas": len(resultado.rechazadas),
         "descartadas": len(descartadas),
         "filas_sin_monto": resultado.filas_sin_monto,
         "suma_origen": resultado.suma_origen,
         "suma_cargadas": sum(p.precio_centavos for p in resultado.validas),
+        "suma_sin_cambios": sum(x.monto_control or 0 for x in resultado.sin_cambios),
         "suma_rechazadas": sum(r.monto_control or 0 for r in resultado.rechazadas),
         "suma_descartadas": sum(d.precio.precio_centavos for d in descartadas),
     }
 
 
 def cuadra(fila: dict) -> bool:
-    conteo = fila["cargadas"] + fila["rechazadas"] + fila["descartadas"]
-    suma = fila["suma_cargadas"] + fila["suma_rechazadas"] + fila["suma_descartadas"]
+    grupos = ["cargadas", "sin_cambios", "rechazadas", "descartadas"]
+    conteo = sum(fila[g] for g in grupos)
+    suma = sum(fila[f"suma_{g}"] for g in grupos)
     return conteo == fila["filas_origen"] and suma == fila["suma_origen"]
 
 
@@ -56,6 +61,7 @@ def texto_informe(corrida_id: int, inicio: str, filas: list) -> str:
             f"  {'':14}{'filas':>8}{'suma de montos':>20}",
             f"  {'origen':14}{f['filas_origen']:>8}{pesos(f['suma_origen']):>20}",
             f"  {'cargadas':14}{f['cargadas']:>8}{pesos(f['suma_cargadas']):>20}",
+            f"  {'sin cambios':14}{f['sin_cambios']:>8}{pesos(f['suma_sin_cambios']):>20}",
             f"  {'rechazadas':14}{f['rechazadas']:>8}{pesos(f['suma_rechazadas']):>20}",
             f"  {'descartadas':14}{f['descartadas']:>8}{pesos(f['suma_descartadas']):>20}",
             f"  filas sin monto legible (suman $ 0): {f['filas_sin_monto']}",

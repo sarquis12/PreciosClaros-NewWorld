@@ -1,13 +1,15 @@
 """Procesa un origen (archivo o API): valida cada fila y deduplica.
 
-El resultado separa cada fila de origen en exactamente uno de tres grupos:
-  - validas:      pasan todas las reglas (en la etapa 3 se cargan en la base)
+El resultado separa cada fila de origen en exactamente uno de cuatro grupos:
+  - sin_cambios:  la misma fila ya se cargó en una corrida anterior (misma huella)
+  - validas:      pasan todas las reglas (se cargan en la base)
   - rechazadas:   no cumplen una regla; llevan el motivo
   - descartadas:  son válidas pero repetidas (duplicado exacto o versión anterior)
-Así se cumple siempre: filas de origen = validas + rechazadas + descartadas.
+Así se cumple siempre: filas de origen = sin cambios + validas + rechazadas + descartadas.
 """
 
 import csv
+import hashlib
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -31,6 +33,7 @@ class Precio:
     precio_centavos: int
     fecha: date
     linea: int  # línea del archivo (el encabezado es la línea 1)
+    huella: str = ""  # hash de la fila original (carga incremental, etapa 6)
 
 
 @dataclass
@@ -49,6 +52,12 @@ class Descarte:
 
 
 @dataclass
+class SinCambio:
+    linea: int
+    monto_control: int | None
+
+
+@dataclass
 class Resultado:
     filas_origen: int = 0
     suma_origen: int = 0     # suma de control de todas las filas, en centavos
@@ -56,6 +65,7 @@ class Resultado:
     validas: list = field(default_factory=list)
     rechazadas: list = field(default_factory=list)
     descartadas: list = field(default_factory=list)
+    sin_cambios: list = field(default_factory=list)
 
 
 def leer_filas(origen: Origen, raiz: Path = Path(".")):
@@ -88,6 +98,16 @@ def filas_de_api(origen, registros):
             valor = registro.get(campo)
             comun[nuevo] = "" if valor is None else str(valor)
         yield numero, comun
+
+
+def huella(comercio: str, fila: dict) -> str:
+    """Hash SHA-256 de la fila tal como vino. Si cualquier campo cambia, cambia la huella.
+
+    Se calcula sobre el texto original (antes de limpiar), así una fila idéntica a una
+    ya cargada se reconoce sin volver a validarla.
+    """
+    texto = "\x1f".join([comercio, fila["ean"], fila["descripcion"], fila["precio"], fila["fecha"]])
+    return hashlib.sha256(texto.encode("utf-8")).hexdigest()
 
 
 def validar_fila(origen, linea: int, fila: dict) -> Precio:
@@ -138,15 +158,17 @@ def deduplicar(precios: list) -> tuple[list, list]:
     return conservados, descartados
 
 
-def procesar_origen(origen: Origen, raiz: Path = Path(".")) -> Resultado:
+def procesar_origen(origen: Origen, raiz: Path = Path("."), huellas_conocidas=frozenset()) -> Resultado:
     """Procesa un origen en archivo CSV."""
-    return procesar_filas(origen, leer_filas(origen, raiz))
+    return procesar_filas(origen, leer_filas(origen, raiz), huellas_conocidas)
 
 
-def procesar_filas(origen, filas) -> Resultado:
+def procesar_filas(origen, filas, huellas_conocidas=frozenset()) -> Resultado:
     """Valida y deduplica filas ya leídas: (número de línea, fila con nombres comunes).
 
     Es igual para archivos y para la API: solo cambia de dónde vienen las filas.
+    `huellas_conocidas` son las de las filas ya cargadas en corridas anteriores: esas
+    filas van a «sin cambios» y no se vuelven a procesar (carga incremental).
     """
     resultado = Resultado()
     validas = []
@@ -157,8 +179,14 @@ def procesar_filas(origen, filas) -> Resultado:
             resultado.filas_sin_monto += 1
         else:
             resultado.suma_origen += monto
+        h = huella(origen.comercio, fila)
+        if h in huellas_conocidas:
+            resultado.sin_cambios.append(SinCambio(linea, monto))
+            continue
         try:
-            validas.append(validar_fila(origen, linea, fila))
+            precio = validar_fila(origen, linea, fila)
+            precio.huella = h
+            validas.append(precio)
         except ErrorDeDato as error:
             resultado.rechazadas.append(Rechazo(linea, str(error), fila, monto))
     resultado.validas, resultado.descartadas = deduplicar(validas)
