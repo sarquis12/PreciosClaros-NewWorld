@@ -1,10 +1,10 @@
 # Carrito Justo *(nombre provisorio)*
 
-> **Estado:** etapa 5 de 8. Los dos archivos y la API simulada del Súper C se limpian,
+> **Estado:** etapa 6 de 8. Los dos archivos y la API simulada del Súper C se limpian,
 > se cargan en SQLite y cada corrida deja un informe de conciliación y un archivo de
-> rechazados. Si la carga se corta, la siguiente ejecución la retoma sin duplicar.
-> Todavía faltan la carga incremental, el comparador y el `docker compose up`: se
-> agregan en las próximas etapas.
+> rechazados. Si la carga se corta, la siguiente ejecución la retoma sin duplicar. La
+> segunda corrida trae solo lo nuevo o cambiado, y `comparar` calcula el total de una
+> lista de compras en cada súper. Todavía faltan el front web y el `docker compose up`.
 
 ## Cómo correrlo (por ahora)
 
@@ -18,11 +18,17 @@ uvicorn api_simulada.app:app --port 8000
 
 # Terminal 2: la carga
 python -m carrito cargar      # carga los precios y muestra el informe
+python -m carrito comparar datos/lista_ejemplo.csv            # total del carrito por súper
+python -m carrito comparar datos/lista_ejemplo.csv --detalle  # con el precio de cada producto
 python -m pytest              # corre las pruebas (no necesitan la API levantada)
 
-# Demostración de la reanudación (levanta su propia API en el puerto 8765)
-python scripts/demostrar_reanudacion.py
+# Demostraciones (cada una levanta su propia API)
+python scripts/demostrar_reanudacion.py   # corta la carga a mitad y la retoma
+python scripts/demostrar_incremental.py   # segunda corrida con cambios en los tres orígenes
 ```
+
+Si quedó una base de una versión anterior del proyecto, borrá la carpeta `salida/`
+antes de correr: el esquema de la base cambió entre etapas y no hay migraciones.
 
 La API simulada se configura con variables de entorno: `API_PROB_429` (probabilidad de
 responder 429, por defecto 0.3), `API_RETRY_AFTER` (segundos, por defecto 1),
@@ -73,12 +79,16 @@ PreciosClaros-NewWorld/
 │   ├── cliente_api.py      # cliente de la API: cursor y reintentos ante 429
 │   ├── cargar.py           # proceso de carga completo de una corrida, con reanudación
 │   ├── verificacion.py     # foto de una base para comparar dos cargas
+│   ├── comparador.py       # total de una lista de compras en cada súper
 │   └── __main__.py         # comandos de consola: python -m carrito ...
 ├── scripts/
-│   └── demostrar_reanudacion.py  # mata una carga a mitad, la retoma y compara
+│   ├── demostrar_reanudacion.py  # mata una carga a mitad, la retoma y compara
+│   └── demostrar_incremental.py  # cambia los orígenes y muestra la segunda corrida
 ├── api_simulada/
 │   ├── app.py              # API del Súper C (FastAPI): cursor, filtro desde y 429
-│   └── datos/super_c.json  # los registros que sirve, con casos sucios
+│   └── datos/
+│       ├── super_c.json    # los registros que sirve, con casos sucios
+│       └── cambios.json    # los cambios que aplica POST /simular-cambios
 ├── tests/
 │   ├── test_transformaciones.py
 │   ├── test_procesar.py    # comprueba las tablas de datos sucios de este README
@@ -86,10 +96,13 @@ PreciosClaros-NewWorld/
 │   ├── test_api_simulada.py
 │   ├── test_cliente_api.py # Retry-After, espera exponencial y límite de intentos
 │   ├── test_conciliacion.py
-│   └── test_reanudacion.py # cortar y retomar da el mismo resultado
+│   ├── test_reanudacion.py # cortar y retomar da el mismo resultado
+│   ├── test_incremental.py # la segunda corrida trae solo lo nuevo o cambiado
+│   └── test_comparador.py
 ├── docs/                   # documentación del proceso: etapas, decisiones, uso de IA
 └── datos/
     ├── catalogo.csv        # los 40 productos del MVP, identificados por EAN
+    ├── lista_ejemplo.csv   # una lista de compras para el comparador
     └── entrada/
         ├── super_a.csv     # Súper A: UTF-8, separador coma
         └── super_b.csv     # Súper B: Windows-1252, separador punto y coma, CRLF
@@ -229,13 +242,43 @@ Para probarlo a mano se puede cortar la carga después de N páginas de la API c
 variable. El script `scripts/demostrar_reanudacion.py` hace la prueba con un corte real
 (mata el proceso) y compara contra una carga sin cortes.
 
+## Carga incremental
+
+La segunda corrida trae solo lo nuevo o cambiado:
+
+- **Archivos:** cada fila cargada deja su huella (un hash SHA-256 del texto original de
+  la fila). En la corrida siguiente, una fila con huella conocida va directo a
+  «sin cambios», sin volver a validarse ni cargarse. Si cambia cualquier campo, cambia la
+  huella y la fila se procesa. Las filas rechazadas no dejan huella: se vuelven a evaluar
+  y siguen apareciendo en `rechazados.csv` hasta que el comercio las corrija.
+- **API:** se guarda la fecha `actualizado_en` más nueva recibida (marca de agua). La
+  corrida siguiente pide `desde` = marca − 1 hora. Ese margen de solapamiento evita
+  perder registros que llegan con una fecha igual o apenas anterior a la marca; los que
+  vuelven repetidos por el margen caen en «sin cambios» por su huella.
+- `POST /simular-cambios` en la API agrega 3 precios nuevos y 1 producto nuevo
+  (`api_simulada/datos/cambios.json`), para probar la carga incremental.
+
+## Comparador del carrito
+
+`python -m carrito comparar <lista.csv>` lee una lista de compras (CSV con separador
+`;` y columnas `ean;cantidad;producto`; la columna producto es solo para ubicarse) y
+muestra, para cada súper, el total del carrito, la fecha de su precio más viejo y si
+tiene todos los productos.
+
+- Un súper al que le falta algún producto muestra «faltan N» con sus nombres y **no
+  compite** por el más barato: su total no es comparable.
+- «Conviene» es el súper completo más barato. El ahorro es la diferencia con el súper
+  completo más caro.
+- `--detalle` agrega el precio unitario de cada producto en cada súper.
+- Si un EAN se repite en la lista, se suman las cantidades. Un EAN inválido o una
+  cantidad que no es un entero mayor que 0 detienen el comando con la línea del error.
+
 ## Conciliación
 
 Cada corrida verifica, por origen, que no se perdió ni se inventó ninguna fila:
 
-- **Conteos:** filas de origen = cargadas + rechazadas + descartadas.
-- **Sumas de control:** suma de montos de origen = suma cargadas + suma rechazadas +
-  suma descartadas. Cada fila suma su monto tal como vino, aunque se rechace (un precio
+- **Conteos:** filas de origen = cargadas + sin cambios + rechazadas + descartadas.
+- **Sumas de control:** suma de montos de origen = la suma de esos cuatro grupos. Cada fila suma su monto tal como vino, aunque se rechace (un precio
   negativo resta). Si el monto no se puede leer (vacío, «precio a confirmar») suma 0, y
   el informe dice cuántas filas fueron así.
 

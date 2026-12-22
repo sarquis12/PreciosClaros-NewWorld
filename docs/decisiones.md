@@ -97,6 +97,27 @@ confirmación de Elias antes de programarse).
 | D44 | El script de demostración usa páginas de 5 y 30 % de 429 | Con los valores por defecto la descarga dura menos de un segundo y no da tiempo a cortarla. |
 | D45 | `staging_api` se conserva después de procesar | Borrarla: se pierde el registro de lo que mandó la API en cada corrida. Son pocas filas. |
 
+## Tomadas antes de la etapa 6 (confirmadas por Elias)
+
+| # | Decisión | Motivo |
+|---|---|---|
+| D46 | Nueva categoría «sin cambios» en la conciliación | Muestra que la segunda corrida trajo solo lo nuevo, y las cuentas siguen cuadrando. |
+| D47 | Huella (hash) solo de las filas cargadas; las rechazadas se reevalúan en cada corrida | El comercio sigue viendo sus errores hasta corregirlos. |
+| D48 | API: `desde` = marca de agua − 1 hora | El solapamiento evita perder registros; lo repetido cae en «sin cambios» por huella. |
+| D49 | `POST /simular-cambios` con un juego fijo de cambios y un script que modifica copias de los CSV | Reproducible y no toca los datos originales. |
+| D50 | Lista de compras en CSV `ean;cantidad;producto` con ejemplo incluido | Se edita en Excel o en un editor de texto. |
+| D51 | Un súper con faltantes no compite; ahorro contra el completo más caro; fecha del precio más viejo por súper | Un total incompleto no es comparable; la fecha dice qué tan actualizado está. |
+
+## Tomadas en la etapa 6 (a revisar por Elias)
+
+| # | Decisión | Alternativa descartada |
+|---|---|---|
+| D52 | La huella se calcula sobre el texto original de la fila, antes de limpiar | Sobre los valores limpios: una fila que cambia solo de formato (por ejemplo, espacios) contaría como sin cambios, pero no se podría verificar contra el archivo. |
+| D53 | La marca de agua se guarda en la misma transacción que el origen y solo avanza. Al retomar tras un corte, `desde` se calcula igual y el cursor guardado sigue valiendo | Guardar `desde` en `progreso_api`: una columna más para obtener el mismo valor. |
+| D54 | `POST /simular-cambios` agrega versiones nuevas (como un historial) y aplicarlo dos veces no hace nada | Reemplazar los registros: no muestra que el cliente se queda con la versión más nueva. |
+| D55 | En la lista de compras, un EAN repetido suma cantidades | Dar error: es más molesto para quien arma la lista y no hay ambigüedad. |
+| D56 | Sin migraciones de esquema: si hay una base de una etapa anterior, se borra `salida/` | Migraciones: complejidad que no aporta en un MVP sin datos reales. |
+
 ## Agregadas al plan
 
 | # | Decisión | Motivo | Estado |
