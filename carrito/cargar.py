@@ -1,7 +1,13 @@
 """Proceso de carga: lee cada origen, guarda en SQLite y deja el informe.
 
-Por cada origen, los precios y su fila de conciliación se guardan en una sola
-transacción: o queda todo, o no queda nada.
+Reanudación (etapa 5): todo avance se guarda en transacciones chicas, y al volver a
+correr se retoma la corrida que quedó sin terminar:
+  - un origen en archivo se guarda entero en una transacción (precios, rechazos y
+    conciliación). Si ya tiene su conciliación en esta corrida, se saltea.
+  - la API se descarga primero a `staging_api`, página por página, con el cursor de la
+    siguiente en la misma transacción. Al retomar, sigue desde ese cursor.
+  - cuando la descarga está completa, los registros se procesan y se guardan de una vez,
+    igual que un archivo.
 """
 
 import time
@@ -15,16 +21,12 @@ from carrito.origenes import ORIGENES, ORIGENES_API
 from carrito.procesar import Descarte, filas_de_api, procesar_filas, procesar_origen
 
 
-def leer_api(origen, http: httpx.Client, dormir) -> list:
-    """Trae todos los registros de la API, página por página."""
-    registros = []
-    for pagina, _siguiente_cursor in recorrer_paginas(http, dormir=dormir):
-        registros.extend(pagina)
-    return registros
+class CorteSimulado(Exception):
+    """Se lanza a propósito para probar la reanudación (ver `cortar_despues_de_pagina`)."""
 
 
 def guardar_origen(conexion, corrida_id: int, nombre: str, resultado) -> dict:
-    """Upsert de las filas válidas y fila de conciliación, en una transacción."""
+    """Upsert de las válidas, rechazos y fila de conciliación, en una transacción."""
     descartadas = list(resultado.descartadas)
     with conexion:
         cargadas = []
@@ -36,45 +38,78 @@ def guardar_origen(conexion, corrida_id: int, nombre: str, resultado) -> dict:
                     Descarte(precio.linea, "la base tiene un precio más reciente", precio)
                 )
         resultado.validas = cargadas
+        base.guardar_rechazos(conexion, corrida_id, nombre, resultado.rechazadas)
         fila = conciliacion.calcular(nombre, resultado, descartadas)
         base.guardar_conciliacion(conexion, {"corrida_id": corrida_id, **fila})
     return fila
 
 
+def descargar_api(conexion, corrida_id: int, nombre: str, http: httpx.Client, dormir,
+                  cortar_despues_de_pagina: int | None = None) -> None:
+    """Descarga la API a staging_api, retomando desde el último cursor guardado."""
+    cursor, completa, guardados = base.leer_progreso(conexion, corrida_id, nombre)
+    if completa:
+        return
+    if guardados:
+        print(f"  {nombre}: retomando la descarga después de {guardados} registros")
+
+    paginas = 0
+    for registros, siguiente in recorrer_paginas(http, cursor=cursor, dormir=dormir):
+        base.guardar_pagina(conexion, corrida_id, nombre, guardados + 1, registros, siguiente)
+        guardados += len(registros)
+        paginas += 1
+        print(f"  {nombre}: página guardada ({guardados} registros en total)")
+        if cortar_despues_de_pagina is not None and paginas == cortar_despues_de_pagina:
+            raise CorteSimulado(f"corte simulado después de la página {paginas}")
+
+
 def cargar(raiz: Path, ruta_base: Path, carpeta_salida: Path,
-           http: httpx.Client | None = None, dormir=time.sleep) -> dict:
-    """Corre la carga completa. Devuelve un resumen con las rutas generadas.
+           http: httpx.Client | None = None, dormir=time.sleep,
+           cortar_despues_de_pagina: int | None = None) -> dict:
+    """Corre la carga completa (o retoma la que quedó sin terminar).
 
     `http` y `dormir` se pueden reemplazar en las pruebas (API en memoria, sin esperas).
     Si la API falla después de los reintentos, la corrida queda como 'fallida' y se
-    lanza ErrorDeApi. Los orígenes en archivo ya cargados quedan guardados.
+    lanza ErrorDeApi; la próxima ejecución la retoma.
     """
     carpeta_salida.mkdir(parents=True, exist_ok=True)
     conexion = base.conectar(ruta_base)
-    corrida_id = base.iniciar_corrida(conexion)
-    inicio = conexion.execute("SELECT inicio FROM corridas WHERE id = ?", (corrida_id,)).fetchone()[0]
+    corrida_id = base.corrida_pendiente(conexion)
+    if corrida_id is None:
+        corrida_id = base.iniciar_corrida(conexion)
+    else:
+        print(f"Retomando corrida {corrida_id}, que había quedado sin terminar")
+        base.reabrir_corrida(conexion, corrida_id)
 
-    filas_conciliacion = []
-    rechazos = {}
     try:
         for nombre, origen in ORIGENES.items():
-            resultado = procesar_origen(origen, raiz)
-            filas_conciliacion.append(guardar_origen(conexion, corrida_id, nombre, resultado))
-            rechazos[nombre] = resultado.rechazadas
+            if base.origen_guardado(conexion, corrida_id, nombre):
+                print(f"  {nombre}: ya cargado en esta corrida, se saltea")
+                continue
+            guardar_origen(conexion, corrida_id, nombre, procesar_origen(origen, raiz))
+            print(f"  {nombre}: cargado")
 
         for nombre, origen in ORIGENES_API.items():
+            if base.origen_guardado(conexion, corrida_id, nombre):
+                print(f"  {nombre}: ya cargado en esta corrida, se saltea")
+                continue
             cliente = http or httpx.Client(base_url=origen.url, timeout=10)
-            registros = leer_api(origen, cliente, dormir)
+            descargar_api(conexion, corrida_id, nombre, cliente, dormir, cortar_despues_de_pagina)
+            registros = base.leer_staging(conexion, corrida_id, nombre)
             resultado = procesar_filas(origen, filas_de_api(origen, registros))
-            filas_conciliacion.append(guardar_origen(conexion, corrida_id, nombre, resultado))
-            rechazos[nombre] = resultado.rechazadas
+            guardar_origen(conexion, corrida_id, nombre, resultado)
+            print(f"  {nombre}: cargado")
     except (ErrorDeApi, httpx.HTTPError):
         base.terminar_corrida(conexion, corrida_id, estado="fallida")
         conexion.close()
         raise
 
+    # El informe y los rechazados se arman desde la base, no desde memoria: así salen
+    # completos aunque parte de la corrida se haya hecho antes de un corte.
+    inicio = conexion.execute("SELECT inicio FROM corridas WHERE id = ?", (corrida_id,)).fetchone()[0]
+    filas_conciliacion = base.leer_conciliacion(conexion, corrida_id)
     ruta_rechazados = carpeta_salida / f"rechazados_{corrida_id}.csv"
-    conciliacion.escribir_rechazados(ruta_rechazados, corrida_id, rechazos)
+    conciliacion.escribir_rechazados(ruta_rechazados, base.leer_rechazos(conexion, corrida_id))
 
     informe = conciliacion.texto_informe(corrida_id, inicio, filas_conciliacion)
     ruta_informe = carpeta_salida / f"informe_{corrida_id}.txt"

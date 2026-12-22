@@ -5,12 +5,13 @@ Comandos:
 """
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
 import httpx
 
-from carrito.cargar import cargar
+from carrito.cargar import CorteSimulado, cargar
 from carrito.cliente_api import ErrorDeApi
 
 
@@ -24,8 +25,13 @@ def main() -> None:
 
     args = parser.parse_args()
     if args.comando == "cargar":
+        # Solo para demostrar la reanudación: corta la carga después de N páginas de la API.
+        corte = os.environ.get("CARRITO_CORTAR_DESPUES_DE_PAGINA")
         try:
-            r = cargar(Path("."), Path(args.base), Path(args.salida))
+            r = cargar(Path("."), Path(args.base), Path(args.salida),
+                       cortar_despues_de_pagina=int(corte) if corte else None)
+        except CorteSimulado as corte_simulado:
+            sys.exit(f"CORTE: {corte_simulado}. Volvé a correr el comando para retomar.")
         except ErrorDeApi as error:
             sys.exit(f"ERROR: la API del Súper C falló: {error}")
         except httpx.ConnectError:

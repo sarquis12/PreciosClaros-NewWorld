@@ -67,22 +67,19 @@ def texto_informe(corrida_id: int, inicio: str, filas: list) -> str:
 COLUMNAS_RECHAZADOS = ["corrida", "comercio", "linea", "motivo", "ean", "descripcion", "precio", "fecha"]
 
 
-def escribir_rechazados(ruta: Path, corrida_id: int, rechazos_por_comercio: dict) -> int:
-    """Escribe rechazados_<corrida>.csv. Devuelve cuántas filas escribió.
+def escribir_rechazados(ruta: Path, filas) -> int:
+    """Escribe rechazados_<corrida>.csv a partir de la tabla `rechazos`. Devuelve cuántas filas.
 
     UTF-8 con BOM ("utf-8-sig") y separador ";": así Excel en español lo abre con
     tildes correctas y cada dato en su columna. Los valores van tal como vinieron
-    en el archivo de origen, para poder buscarlos y corregirlos allá.
+    en el origen, para poder buscarlos y corregirlos allá.
     """
-    filas = 0
     with open(ruta, "w", encoding="utf-8-sig", newline="") as archivo:
         escritor = csv.writer(archivo, delimiter=";")
         escritor.writerow(COLUMNAS_RECHAZADOS)
-        for comercio, rechazos in rechazos_por_comercio.items():
-            for r in rechazos:
-                escritor.writerow([
-                    corrida_id, comercio, r.linea, r.motivo,
-                    r.fila["ean"], r.fila["descripcion"], r.fila["precio"], r.fila["fecha"],
-                ])
-                filas += 1
-    return filas
+        for f in filas:
+            escritor.writerow([
+                f["corrida_id"], f["comercio"], f["linea"], f["motivo"],
+                f["ean"], f["descripcion"], f["precio"], f["fecha"],
+            ])
+    return len(filas)
