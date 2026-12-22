@@ -1,0 +1,58 @@
+# docker compose up  ->  API simulada + carga de datos + API de consulta + front
+#
+#   api_simulada  (8000)  la API del Súper C, con 429 y Retry-After
+#   pipeline              corre `python -m carrito cargar` una vez y termina
+#   consulta      (8001)  API de solo lectura sobre la base, para el front
+#   front         (8080)  página web (HTML + JS) servida por nginx
+#
+# La base, el informe y los rechazados quedan en ./salida de esta carpeta.
+
+services:
+  api_simulada:
+    build: .
+    command: uvicorn api_simulada.app:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    environment:
+      API_PROB_429: "0.3"
+      API_RETRY_AFTER: "1"
+    healthcheck:
+      # Lista para usar cuando responde algo (un 429 también cuenta).
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://localhost:8000/precios')"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  pipeline:
+    build: .
+    command: python -m carrito cargar
+    environment:
+      CARRITO_API_URL: http://api_simulada:8000
+    volumes:
+      - ./salida:/app/salida
+    depends_on:
+      api_simulada:
+        condition: service_healthy
+
+  consulta:
+    build: .
+    command: uvicorn consulta.app:app --host 0.0.0.0 --port 8001
+    ports:
+      - "8001:8001"
+    environment:
+      CONSULTA_BASE: /app/salida/carrito.db
+      CONSULTA_ORIGEN_FRONT: http://localhost:8080
+    volumes:
+      - ./salida:/app/salida
+    depends_on:
+      pipeline:
+        condition: service_completed_successfully
+
+  front:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./front:/usr/share/nginx/html:ro
+    depends_on:
+      - consulta

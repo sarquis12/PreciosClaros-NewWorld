@@ -1,12 +1,34 @@
 # Carrito Justo *(nombre provisorio)*
 
-> **Estado:** etapa 6 de 8. Los dos archivos y la API simulada del Súper C se limpian,
+> **Estado:** etapa 6b de 8. Los dos archivos y la API simulada del Súper C se limpian,
 > se cargan en SQLite y cada corrida deja un informe de conciliación y un archivo de
 > rechazados. Si la carga se corta, la siguiente ejecución la retoma sin duplicar. La
-> segunda corrida trae solo lo nuevo o cambiado, y `comparar` calcula el total de una
-> lista de compras en cada súper. Todavía faltan el front web y el `docker compose up`.
+> segunda corrida trae solo lo nuevo o cambiado. El total del carrito se consulta por
+> consola o en una página web separada del backend. Todo se levanta con un comando.
 
-## Cómo correrlo (por ahora)
+## Cómo levantarlo: un comando
+
+Requiere Docker con Docker Compose.
+
+```bash
+docker compose up --build
+```
+
+Eso levanta cuatro servicios:
+
+| Servicio | Qué hace | Dirección |
+|---|---|---|
+| `api_simulada` | API del Súper C, con cursor y 429 | http://localhost:8000/precios |
+| `pipeline` | Corre la carga una vez, imprime el informe y termina | — |
+| `consulta` | API de solo lectura sobre la base, para el front | http://localhost:8001/docs |
+| `front` | Página web: comparar carrito, precios, corridas y rechazados | **http://localhost:8080** |
+
+El informe de conciliación aparece en la consola (líneas que empiezan con
+`pipeline-1`) y queda, junto con la base y los rechazados, en la carpeta `salida/`. Cada
+vez que se hace `docker compose up` corre una carga nueva: la segunda trae solo lo nuevo
+o cambiado. Para cortar: `Ctrl+C` y después `docker compose down`.
+
+## Cómo correrlo sin Docker
 
 Requiere Python 3.12 o superior.
 
@@ -21,6 +43,10 @@ python -m carrito cargar      # carga los precios y muestra el informe
 python -m carrito comparar datos/lista_ejemplo.csv            # total del carrito por súper
 python -m carrito comparar datos/lista_ejemplo.csv --detalle  # con el precio de cada producto
 python -m pytest              # corre las pruebas (no necesitan la API levantada)
+
+# Front web (otra terminal cada uno)
+uvicorn consulta.app:app --port 8001          # API de consulta
+python -m http.server 8080 --directory front  # página en http://localhost:8080
 
 # Demostraciones (cada una levanta su propia API)
 python scripts/demostrar_reanudacion.py   # corta la carga a mitad y la retoma
@@ -68,7 +94,9 @@ PreciosClaros-NewWorld/
 ├── README.md
 ├── .gitignore
 ├── .gitattributes          # Git no toca los bytes de los CSV de entrada
-├── requirements.txt        # dependencias (por ahora solo pytest)
+├── requirements.txt        # dependencias: fastapi, uvicorn, httpx, pytest
+├── Dockerfile              # imagen de Python para api_simulada, pipeline y consulta
+├── docker-compose.yml      # los cuatro servicios: docker compose up
 ├── pytest.ini
 ├── carrito/
 │   ├── origenes.py         # cómo es el archivo de cada comercio (encoding, columnas, formatos)
@@ -81,6 +109,13 @@ PreciosClaros-NewWorld/
 │   ├── verificacion.py     # foto de una base para comparar dos cargas
 │   ├── comparador.py       # total de una lista de compras en cada súper
 │   └── __main__.py         # comandos de consola: python -m carrito ...
+├── consulta/
+│   └── app.py              # API de consulta (solo lectura) para el front
+├── front/                  # página web: HTML + JavaScript sin frameworks
+│   ├── index.html
+│   ├── app.js
+│   ├── estilos.css
+│   └── config.js           # dirección de la API de consulta
 ├── scripts/
 │   ├── demostrar_reanudacion.py  # mata una carga a mitad, la retoma y compara
 │   └── demostrar_incremental.py  # cambia los orígenes y muestra la segunda corrida
@@ -98,7 +133,8 @@ PreciosClaros-NewWorld/
 │   ├── test_conciliacion.py
 │   ├── test_reanudacion.py # cortar y retomar da el mismo resultado
 │   ├── test_incremental.py # la segunda corrida trae solo lo nuevo o cambiado
-│   └── test_comparador.py
+│   ├── test_comparador.py
+│   └── test_consulta.py    # API de consulta y CORS
 ├── docs/                   # documentación del proceso: etapas, decisiones, uso de IA
 └── datos/
     ├── catalogo.csv        # los 40 productos del MVP, identificados por EAN
@@ -273,6 +309,24 @@ tiene todos los productos.
 - Si un EAN se repite en la lista, se suman las cantidades. Un EAN inválido o una
   cantidad que no es un entero mayor que 0 detienen el comando con la línea del error.
 
+## Front web, separado del backend
+
+El front (`front/`) es una página estática: HTML, CSS y JavaScript sin frameworks ni
+paso de compilación. No accede a la base: pide los datos por HTTP a la API de consulta
+(`consulta/app.py`), que abre la base en modo solo lectura. Son dos programas separados
+que se pueden levantar, cambiar y reemplazar por separado.
+
+| Pestaña | Qué muestra | Endpoint |
+|---|---|---|
+| Comparar carrito | Cantidades por producto → total por súper, faltantes, el más barato y el ahorro | `POST /comparar` |
+| Precios por producto | Precio y fecha de cada producto en cada súper; en verde, el más bajo | `GET /productos` |
+| Corridas | Conciliación de cada corrida, con CUADRA / NO CUADRA | `GET /corridas` |
+| Rechazados | Filas rechazadas de la corrida elegida, con el dato original y el motivo | `GET /corridas/{n}/rechazos` |
+
+`POST /comparar` usa el mismo código que `python -m carrito comparar`, así que la
+página y la consola dan el mismo resultado. La API solo acepta pedidos del navegador
+desde la dirección del front (CORS, variable `CONSULTA_ORIGEN_FRONT`).
+
 ## Conciliación
 
 Cada corrida verifica, por origen, que no se perdió ni se inventó ninguna fila:
@@ -290,7 +344,7 @@ descartadas no van a ese archivo porque no hay nada que corregir: solo se cuenta
 ## Qué queda para después del MVP
 
 Dividir la compra entre dos comercios, equivalentes de otra marca, unificar productos sin
-EAN por nombre, interfaz web o móvil, más comercios y ciudades, actualización programada y
+EAN por nombre, app móvil, más comercios y ciudades, actualización programada y
 alertas.
 
 ## Origen de la idea

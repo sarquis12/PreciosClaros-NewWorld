@@ -123,3 +123,24 @@ confirmación de Elias antes de programarse).
 | # | Decisión | Motivo | Estado |
 |---|---|---|---|
 | D17 | Front web separado del backend como etapa 6b: API de consulta en FastAPI sobre SQLite y una página estática HTML + JS sin framework, en su propio contenedor | El núcleo va primero; sin framework ni paso de build, cada línea se puede explicar en la defensa. Descartado React + Vite por sumar Node y más código. | Elegida por Elias |
+
+## Tomadas antes de la etapa 6b (confirmadas por Elias)
+
+| # | Decisión | Motivo |
+|---|---|---|
+| D57 | API de consulta nueva en `consulta/`, de solo lectura, separada de la API simulada; `POST /comparar` reusa el comparador | Front y backend separados; la página y la consola dan el mismo resultado. |
+| D58 | Una página con cuatro pestañas: Comparar carrito, Precios, Corridas, Rechazados | Cubre el uso (comparar) y la integración de datos (conciliación y rechazos). |
+| D59 | Front estático servido aparte (nginx en Docker, `http.server` en local), URL de la API en `config.js`, CORS solo para el origen del front | Es lo mínimo para que sean dos programas independientes. |
+| D60 | Docker compose con cuatro servicios: `api_simulada`, `pipeline`, `consulta`, `front`, con `salida/` compartida | Cumple «todo se levanta con un comando». |
+| D61 | Front y compose juntos; después la etapa 7 | El compose ya incluye el front. |
+
+## Tomadas en la etapa 6b (a revisar por Elias)
+
+| # | Decisión | Alternativa descartada |
+|---|---|---|
+| D62 | Una sola imagen de Python para los tres servicios de Python; cambia solo el comando | Una imagen por servicio: tres Dockerfile casi iguales. |
+| D63 | El servicio `pipeline` corre la carga una vez por `docker compose up` y termina; `consulta` arranca recién cuando terminó bien (`service_completed_successfully`) | Un proceso programado que cargue cada cierto tiempo: la actualización programada quedó para después del MVP. |
+| D64 | La API de consulta abre SQLite con `mode=ro` | Abrirla normal: un error en la API podría modificar la base. |
+| D65 | El front arma todo con `textContent`, nunca con `innerHTML` | `innerHTML` es más corto, pero un dato de un archivo con `<script>` se ejecutaría (XSS). |
+| D66 | nginx con versión fija (`nginx:1.27-alpine`) | `nginx:latest`: puede cambiar sin aviso. |
+| D67 | Dentro de Docker, la hora de inicio de cada corrida queda en UTC | Configurar la zona horaria del contenedor: no afecta ningún cálculo. |
