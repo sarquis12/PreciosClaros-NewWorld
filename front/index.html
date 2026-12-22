@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Carrito Justo</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <header>
+    <h1>Carrito Justo</h1>
+    <p>¿En qué supermercado te sale más barato el carrito completo?</p>
+  </header>
+
+  <nav>
+    <button class="pestana activa" data-seccion="comparar">Comparar carrito</button>
+    <button class="pestana" data-seccion="precios">Precios por producto</button>
+    <button class="pestana" data-seccion="corridas">Corridas</button>
+    <button class="pestana" data-seccion="rechazados">Rechazados</button>
+  </nav>
+
+  <div id="error" class="error" hidden></div>
+
+  <main>
+    <section id="comparar">
+      <h2>Armá tu lista</h2>
+      <p class="ayuda">Poné la cantidad de cada producto que comprás y tocá «Comparar».</p>
+      <div class="acciones">
+        <button id="boton-comparar" class="principal">Comparar carrito</button>
+        <button id="boton-limpiar">Vaciar lista</button>
+      </div>
+      <div id="resultado-comparacion"></div>
+      <table id="tabla-lista"></table>
+    </section>
+
+    <section id="precios" hidden>
+      <h2>Precios por producto</h2>
+      <p class="ayuda">En verde, el precio más bajo de cada producto. Debajo de cada precio, su fecha.</p>
+      <table id="tabla-precios"></table>
+    </section>
+
+    <section id="corridas" hidden>
+      <h2>Corridas de carga</h2>
+      <p class="ayuda">Cada corrida cuenta las filas que llegaron de cada origen y en qué terminaron.
+        «Cuadra» significa que origen = cargadas + sin cambios + rechazadas + descartadas,
+        en cantidad y en suma de montos.</p>
+      <div id="lista-corridas"></div>
+    </section>
+
+    <section id="rechazados" hidden>
+      <h2>Filas rechazadas</h2>
+      <p class="ayuda">Cada fila muestra el dato tal como vino del comercio y el motivo del rechazo.</p>
+      <label>Corrida: <select id="selector-corrida"></select></label>
+      <table id="tabla-rechazados"></table>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
