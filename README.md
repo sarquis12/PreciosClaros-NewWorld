@@ -1,10 +1,12 @@
-# Carrito Justo *(nombre provisorio)*
+# Carrito Justo
 
-> **Estado:** etapa 6b de 8. Los dos archivos y la API simulada del Súper C se limpian,
-> se cargan en SQLite y cada corrida deja un informe de conciliación y un archivo de
-> rechazados. Si la carga se corta, la siguiente ejecución la retoma sin duplicar. La
-> segunda corrida trae solo lo nuevo o cambiado. El total del carrito se consulta por
-> consola o en una página web separada del backend. Todo se levanta con un comando.
+Carrito Justo calcula **en qué supermercado conviene el carrito completo** a partir de
+precios que llegan de fuentes distintas: dos comercios que mandan archivos CSV y un
+tercero que publica una API. El foco está en la integración de datos que hay detrás:
+leer, validar, limpiar, cargar de forma incremental y reanudable, y conciliar cada
+corrida.
+
+Para usarlo sin saber programar: [MANUAL.md](MANUAL.md).
 
 ## Cómo levantarlo: un comando
 
@@ -27,6 +29,56 @@ El informe de conciliación aparece en la consola (líneas que empiezan con
 `pipeline-1`) y queda, junto con la base y los rechazados, en la carpeta `salida/`. Cada
 vez que se hace `docker compose up` corre una carga nueva: la segunda trae solo lo nuevo
 o cambiado. Para cortar: `Ctrl+C` y después `docker compose down`.
+
+## El problema
+
+Quien hace las compras del mes arma una lista (productos y cantidades) y quiere saber
+**en qué supermercado le sale más barato el carrito completo**. Los comparadores
+existentes, como Precios Claros, comparan producto por producto y no cubren bien a los
+supermercados chicos de barrio.
+
+## La idea
+
+La persona carga su lista una vez y la solución calcula el total del carrito en cada
+supermercado de la zona, cuál conviene, cuánto ahorra y la fecha de cada precio.
+
+El aporte está en la **integración de datos**: los precios llegan de fuentes distintas
+(archivos CSV de dos comercios y la API de un tercero), con encodings y formatos
+distintos, duplicados y fechas inválidas. Se validan, se normalizan, se identifican por
+EAN y cada corrida deja un informe de lo cargado y lo rechazado.
+
+## Qué construí
+
+- **Ingesta de tres orígenes:** `super_a.csv` (UTF-8, `,`, `1234.50`, `AAAA-MM-DD`),
+  `super_b.csv` (Windows-1252, `;`, CRLF, `1.234,50`, `DD/MM/AAAA`) y la API del Súper C
+  (JSON paginado por cursor), con las mismas reglas de limpieza para los tres.
+- **API simulada** en el mismo repositorio (FastAPI): cursor opaco, filtro `desde`,
+  `429` con `Retry-After` configurable y reproducible con semilla, y un endpoint para
+  simular cambios.
+- **Cliente con reintentos limitados** que respeta `Retry-After`.
+- **Carga en SQLite** con upsert por (comercio, EAN): un precio más viejo no pisa a uno
+  más nuevo.
+- **Reanudación:** si la carga se corta, la próxima ejecución retoma la misma corrida;
+  la API se descarga página por página con el cursor guardado en la misma transacción.
+- **Carga incremental:** huella (hash) por fila para los archivos y marca de agua con
+  margen de solapamiento para la API.
+- **Informe de conciliación por corrida** (conteos y sumas de control que cuadran) y
+  `rechazados_<n>.csv` con el motivo por fila.
+- **Comparador del carrito** por consola (`python -m carrito comparar lista.csv`) y en
+  una **página web separada del backend**, que consulta una API de solo lectura.
+- **104 pruebas** con pytest y **un comando** para levantar todo: `docker compose up`.
+
+## Punto del núcleo → dónde se demuestra
+
+| # | Punto del núcleo | Código | Cómo se ve funcionando | Prueba |
+|---|---|---|---|---|
+| 1 | Proceso que alimenta la función con datos externos: importar archivos y consumir una API | `carrito/procesar.py` (`leer_filas`), `carrito/cliente_api.py`, `carrito/cargar.py` | `docker compose up`: servicio `pipeline` | `tests/test_procesar.py`, `tests/test_conciliacion.py::test_carga_completa_cuadra_y_guarda_104_precios` |
+| 2 | Datos sucios (duplicados, UTF-8 y Windows-1252, fechas inválidas) tratados con reglas escritas | Datos: `datos/entrada/`, `api_simulada/datos/super_c.json`. Reglas: `carrito/transformaciones.py`. Escritas en: [Datos sucios incluidos](#datos-sucios-incluidos) y [Reglas de limpieza](#reglas-de-limpieza) | `rechazados_<n>.csv` y la pestaña Rechazados | `tests/test_transformaciones.py`, `tests/test_procesar.py` (cada línea sucia con su motivo; `test_super_b_como_utf8_falla`) |
+| 3 | API simulada que pagina por cursor y responde 429 con Retry-After; el cliente espera y reintenta con límite | `api_simulada/app.py`, `carrito/cliente_api.py` | En la consola de `docker compose up`: `429 Too Many Requests` y `espero 1 s (intento 1 de 5)` | `tests/test_api_simulada.py`, `tests/test_cliente_api.py` (`test_respeta_retry_after`, `test_se_rinde_despues_del_limite`, `test_con_429_trae_lo_mismo_que_sin_429`) |
+| 4 | Reanudar tras un corte sin duplicar | `carrito/cargar.py` (`descargar_api`), `carrito/base.py` (`guardar_pagina`) | `python scripts/demostrar_reanudacion.py`: mata la carga a mitad, la retoma y termina con `IGUALES` | `tests/test_reanudacion.py` |
+| 5 | Carga incremental: la segunda corrida trae solo lo nuevo o cambiado | `carrito/procesar.py` (`huella`), `carrito/cargar.py` (`calcular_desde`) | Segundo `docker compose up` o `python scripts/demostrar_incremental.py`: columna «sin cambios» del informe | `tests/test_incremental.py` |
+| 6 | Informe de conciliación por corrida que cuadra y rechazados con motivo por fila | `carrito/conciliacion.py` | `salida/informe_<n>.txt`, `salida/rechazados_<n>.csv`, pestañas Corridas y Rechazados | `tests/test_conciliacion.py` |
+| 7 | Pruebas de las transformaciones; todo se levanta con un comando | `tests/`, `docker-compose.yml` | `docker compose up --build` | `python -m pytest` (104 pruebas) |
 
 ## Cómo correrlo sin Docker
 
@@ -68,30 +120,14 @@ Cada corrida genera, dentro de `salida/`:
 |---|---|
 | `carrito.db` | Base SQLite con los precios vigentes, las corridas y su conciliación |
 | `informe_<n>.txt` | Informe de conciliación de la corrida `n` (el mismo que se muestra en consola) |
-| `rechazados_<n>.csv` | Una fila por cada fila rechazada, con el motivo. Separador `;`, UTF-8 con BOM (abre bien en Excel) |
+| `rechazados_<n>.csv` | Una fila por cada fila rechazada, con el motivo. Separador `;`, UTF-8 con BOM (abre bien en Excel en español) |
 
-## El problema
-
-Quien hace las compras del mes arma una lista (productos y cantidades) y quiere saber
-**en qué supermercado le sale más barato el carrito completo**. Los comparadores
-existentes, como Precios Claros, comparan producto por producto y no cubren bien a los
-supermercados chicos de barrio.
-
-## La idea
-
-La persona carga su lista una vez y la solución calcula el total del carrito en cada
-supermercado de la zona, cuál conviene, cuánto ahorra y la fecha de cada precio.
-
-El aporte está en la **integración de datos**: los precios llegan de fuentes distintas
-(archivos CSV de dos comercios y la API de un tercero), con encodings y formatos
-distintos, duplicados y fechas inválidas. Se validan, se normalizan, se identifican por
-EAN y cada corrida deja un informe de lo cargado y lo rechazado.
-
-## Estructura actual
+## Estructura
 
 ```
 PreciosClaros-NewWorld/
 ├── README.md
+├── MANUAL.md               # manual para quien no programa
 ├── .gitignore
 ├── .gitattributes          # Git no toca los bytes de los CSV de entrada
 ├── requirements.txt        # dependencias: fastapi, uvicorn, httpx, pytest
@@ -135,7 +171,7 @@ PreciosClaros-NewWorld/
 │   ├── test_incremental.py # la segunda corrida trae solo lo nuevo o cambiado
 │   ├── test_comparador.py
 │   └── test_consulta.py    # API de consulta y CORS
-├── docs/                   # documentación del proceso: etapas, decisiones, uso de IA
+├── docs/                   # documentación del proceso: etapas, decisiones, uso de IA, capturas
 └── datos/
     ├── catalogo.csv        # los 40 productos del MVP, identificados por EAN
     ├── lista_ejemplo.csv   # una lista de compras para el comparador
@@ -294,6 +330,20 @@ La segunda corrida trae solo lo nuevo o cambiado:
 - `POST /simular-cambios` en la API agrega 3 precios nuevos y 1 producto nuevo
   (`api_simulada/datos/cambios.json`), para probar la carga incremental.
 
+## Conciliación
+
+Cada corrida verifica, por origen, que no se perdió ni se inventó ninguna fila:
+
+- **Conteos:** filas de origen = cargadas + sin cambios + rechazadas + descartadas.
+- **Sumas de control:** suma de montos de origen = la suma de esos cuatro grupos. Cada fila suma su monto tal como vino, aunque se rechace (un precio
+  negativo resta). Si el monto no se puede leer (vacío, «precio a confirmar») suma 0, y
+  el informe dice cuántas filas fueron así.
+
+El informe marca cada origen con `CUADRA` o `NO CUADRA` y queda guardado en la tabla
+`conciliacion` de la base. Las filas rechazadas van a `rechazados_<n>.csv` con el valor
+original de cada campo, para buscarlas y corregirlas en el archivo de origen. Las
+descartadas no van a ese archivo porque no hay nada que corregir: solo se cuentan.
+
 ## Comparador del carrito
 
 `python -m carrito comparar <lista.csv>` lee una lista de compras (CSV con separador
@@ -327,25 +377,39 @@ que se pueden levantar, cambiar y reemplazar por separado.
 página y la consola dan el mismo resultado. La API solo acepta pedidos del navegador
 desde la dirección del front (CORS, variable `CONSULTA_ORIGEN_FRONT`).
 
-## Conciliación
+## Decisiones importantes
 
-Cada corrida verifica, por origen, que no se perdió ni se inventó ninguna fila:
+El registro completo, con alternativas descartadas, está en
+[docs/decisiones.md](docs/decisiones.md). Las principales:
 
-- **Conteos:** filas de origen = cargadas + sin cambios + rechazadas + descartadas.
-- **Sumas de control:** suma de montos de origen = la suma de esos cuatro grupos. Cada fila suma su monto tal como vino, aunque se rechace (un precio
-  negativo resta). Si el monto no se puede leer (vacío, «precio a confirmar») suma 0, y
-  el informe dice cuántas filas fueron así.
+1. **Cada origen declara su formato** (encoding, separador, columnas, formato de precio
+   y fecha) en `carrito/origenes.py`. No se adivina el encoding y cada origen acepta un
+   solo formato de fecha: `05/06/2026` sería ambiguo.
+2. **Montos en centavos enteros, leídos con `Decimal`**, nunca con `float`. Así las
+   sumas de control cuadran al centavo. Por eso la API manda el precio como texto.
+3. **Se valida antes de deduplicar,** y cada fila termina en un solo grupo: cargada, sin
+   cambios, rechazada o descartada. Eso es lo que hace que la conciliación cuadre.
+4. **Upsert por (comercio, EAN) que solo acepta fechas iguales o más nuevas,** para que
+   un archivo viejo no pise un precio más reciente.
+5. **La API se descarga a una tabla intermedia,** una página por transacción junto con
+   el cursor de la siguiente, y se procesa recién completa. Así un corte nunca deja
+   páginas a medias y la deduplicación da lo mismo con o sin cortes.
+6. **Incremental con dos técnicas:** huella por fila para los archivos (llegan enteros
+   cada vez) y marca de agua con 1 hora de margen para la API (puede filtrar en el
+   servidor). Lo que vuelve por el margen cae en «sin cambios».
+7. **Un súper con faltantes no compite** por el más barato: su total no es comparable.
+8. **Front y backend separados:** página estática sin frameworks que lee una API de solo
+   lectura (SQLite en `mode=ro`, CORS solo para el front).
+9. **Biblioteca estándar siempre que alcanza** (`csv`, `sqlite3`, `decimal`,
+   `argparse`). Dependencias: FastAPI, uvicorn, httpx y pytest.
 
-El informe marca cada origen con `CUADRA` o `NO CUADRA` y queda guardado en la tabla
-`conciliacion` de la base. Las filas rechazadas van a `rechazados_<n>.csv` con el valor
-original de cada campo, para buscarlas y corregirlas en el archivo de origen. Las
-descartadas no van a ese archivo porque no hay nada que corregir: solo se cuentan.
+## Qué dejé para después
 
-## Qué queda para después del MVP
-
-Dividir la compra entre dos comercios, equivalentes de otra marca, unificar productos sin
-EAN por nombre, app móvil, más comercios y ciudades, actualización programada y
-alertas.
+Dividir la compra entre dos comercios, equivalentes de otra marca, unificar productos
+sin EAN por nombre, app móvil, más comercios y ciudades, actualización programada
+(hoy la carga corre una vez por `docker compose up` o a mano) y alertas de precio.
+También: migraciones del esquema de la base (hoy, ante un cambio de esquema, se borra
+`salida/`) y autenticación en la API de consulta.
 
 ## Origen de la idea
 
@@ -355,14 +419,23 @@ es una implementación nueva, enfocada en el pipeline de datos.
 
 ## Documentación del proceso
 
-La carpeta [`docs/`](docs/README.md) registra cómo se construyó el proyecto:
-
-- [`docs/etapas/`](docs/etapas/): qué se hizo en cada etapa y qué hace cada archivo.
-- [`docs/decisiones.md`](docs/decisiones.md): decisiones técnicas, tomadas y pendientes.
-- [`docs/uso_ia.md`](docs/uso_ia.md): registro de propuestas de la IA corregidas.
-
-El manual para quien no programa (`MANUAL.md`) se agrega en la etapa 7.
+- [MANUAL.md](MANUAL.md): manual para quien no programa, con capturas.
+- [docs/etapas/](docs/etapas/): qué se hizo en cada etapa y qué hace cada archivo.
+- [docs/decisiones.md](docs/decisiones.md): decisiones técnicas con su motivo.
+- [docs/uso_ia.md](docs/uso_ia.md): registro del uso de IA.
 
 ## Uso de IA
 
-*(Se completa en la etapa 7 a partir de [`docs/uso_ia.md`](docs/uso_ia.md).)*
+**Herramienta:** Claude Code (modelo Claude Opus 5.5), la única IA usada en el proyecto.
+
+**Para qué:** proponer la estructura del repositorio y los datos de prueba sucios,
+escribir el código y las pruebas de cada etapa, redactar la documentación (`docs/`,
+este README y el MANUAL) y generar las capturas del manual a partir de corridas reales.
+
+**Cómo se trabajó:** por etapas. Antes de cada etapa, la IA presentó las decisiones
+técnicas con alternativas y una recomendación, y no avanzó hasta que las confirmé (están
+marcadas en [docs/decisiones.md](docs/decisiones.md)). Cada etapa quedó explicada archivo
+por archivo en `docs/etapas/`, para revisarla y poder defender el código.
+
+**Un ejemplo de algo que me propuso y corregí:** *(pendiente: se completa después de
+probar el sistema en el ensayo de la etapa 8; ver [docs/uso_ia.md](docs/uso_ia.md))*.

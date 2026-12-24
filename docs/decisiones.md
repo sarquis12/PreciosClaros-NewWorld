@@ -21,7 +21,7 @@ confirmación de Elias antes de programarse).
 | D7 | Una fecha en formato de otro origen (`2026-12-18` en Súper B) se **rechaza** | Aceptar varios formatos: genera ambigüedad (`05/06/2026`). | Confirmada por Elias |
 | D8 | Mismo EAN con datos distintos en un archivo: gana la **fecha más reciente**; si empatan, la última fila | Quedarse con la primera, o rechazar ambas. | Confirmada por Elias |
 | D9 | Se agrega `datos/catalogo.csv` con los 40 productos | No tener catálogo y usar la descripción de cada súper. | Propuesta |
-| D10 | Nombre provisorio del producto: «Carrito Justo» | — | Propuesta |
+| D10 | Nombre del producto: «Carrito Justo» | «Precios Claros»: es el nombre del comparador oficial que el README menciona como antecedente. | Confirmada por Elias |
 
 ## Tomadas antes de la etapa 2 (confirmadas por Elias)
 
@@ -144,3 +144,11 @@ confirmación de Elias antes de programarse).
 | D65 | El front arma todo con `textContent`, nunca con `innerHTML` | `innerHTML` es más corto, pero un dato de un archivo con `<script>` se ejecutaría (XSS). |
 | D66 | nginx con versión fija (`nginx:1.27-alpine`) | `nginx:latest`: puede cambiar sin aviso. |
 | D67 | Dentro de Docker, la hora de inicio de cada corrida queda en UTC | Configurar la zona horaria del contenedor: no afecta ningún cálculo. |
+
+## Tomadas antes de la etapa 7 (confirmadas por Elias)
+
+| # | Decisión | Motivo |
+|---|---|---|
+| D68 | Las capturas del MANUAL se generan de corridas reales en este entorno: la consola a partir de la salida real de `docker compose up` y la página con un navegador automatizado | El manual queda completo; se pueden reemplazar por capturas propias en el ensayo. |
+| D69 | El MANUAL sigue el camino Docker Desktop → `docker compose up` → página web; los comandos de consola van en un apéndice | Es el camino más corto para alguien que no programa. |
+| D70 | En «Uso de IA», el ejemplo de corrección queda pendiente hasta el ensayo: no se inventa | La consigna pide un ejemplo real. |
