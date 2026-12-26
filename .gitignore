@@ -8,5 +8,9 @@ __pycache__/
 *.db
 salida/
 
+# Front: dependencias y compilación
+node_modules/
+front/dist/
+
 # Notas personales
 privado/
