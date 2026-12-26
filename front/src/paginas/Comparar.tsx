@@ -73,6 +73,14 @@ export function Comparar({ carrito, alCambiar, resultado, alComparar }: Props) {
             />
           ))}
         </ul>
+        {/* Solo en celular. Está dentro de esta sección para que desaparezca al llegar a la lista. */}
+        <button
+          type="button"
+          className="principal ir-a-lista"
+          onClick={() => document.getElementById("mi-lista")?.scrollIntoView({ behavior: "smooth" })}
+        >
+          Ver mi lista{lista.length > 0 && ` (${lista.length})`}
+        </button>
       </section>
 
       <aside id="mi-lista" className="panel mi-lista" aria-labelledby="titulo-lista">
@@ -119,16 +127,6 @@ export function Comparar({ carrito, alCambiar, resultado, alComparar }: Props) {
           </>
         )}
       </aside>
-
-      {lista.length > 0 && (
-        <button
-          type="button"
-          className="principal ir-a-lista"
-          onClick={() => document.getElementById("mi-lista")?.scrollIntoView({ behavior: "smooth" })}
-        >
-          Ver mi lista ({lista.length})
-        </button>
-      )}
     </div>
   );
 }

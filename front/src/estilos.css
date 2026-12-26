@@ -116,11 +116,15 @@ td small { display: block; }
 @media (max-width: 860px) {
   .comparar { grid-template-columns: minmax(0, 1fr); }
   .mi-lista { position: static; max-height: none; }
-  .ir-a-lista { display: block; position: sticky; bottom: 1rem; min-height: 3rem; box-shadow: 0 4px 16px rgb(0 0 0 / .3); }
+  .ir-a-lista { display: block; position: sticky; bottom: 1rem; width: 100%; min-height: 3rem; margin-top: 1rem; box-shadow: 0 4px 16px rgb(0 0 0 / .3); }
 }
 @media (max-width: 520px) {
   .ancho { padding-left: .9rem; padding-right: .9rem; }
   .portada { padding: 1.1rem; }
   h1 { font-size: 1.35rem; }
-  .productos { grid-template-columns: minmax(0, 1fr); }
+  .productos { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+  /* Cada producto en una fila: nombre y precio a la izquierda, botón a la derecha. */
+  .producto { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .75rem; padding: .65rem .8rem; }
+  .producto > .suave { grid-column: 1; margin: 0; }
+  .producto > button, .producto > .cantidad { grid-column: 2; grid-row: 1 / span 2; align-self: center; margin: 0; }
 }
