@@ -101,25 +101,3 @@ python -m carrito cargar                                       # "Retomando corr
 
 En PowerShell la variable se pone así: `$env:CARRITO_CORTAR_DESPUES_DE_PAGINA=2`, y se
 borra con `Remove-Item Env:CARRITO_CORTAR_DESPUES_DE_PAGINA`.
-
-## Ideas para el cambio en vivo
-
-- Mostrar en el informe si la corrida fue retomada: agregar una columna `retomada` a
-  `corridas` y ponerla en 1 en `reabrir_corrida`.
-- Borrar `staging_api` después de procesarla: un `DELETE` dentro de la transacción de
-  `guardar_origen`.
-- Cortar también entre archivos (por ejemplo, después de `super_a`).
-
-## Preguntas probables en la defensa
-
-- *¿Qué pasa si se corta justo entre guardar la página y guardar el cursor?* No puede
-  pasar: se guardan en la misma transacción. SQLite confirma las dos o ninguna.
-- *¿Por qué no cargar los precios página por página?* Porque la deduplicación necesita
-  ver todos los registros: el azúcar viejo y el nuevo pueden caer en páginas distintas.
-  Cargando por página, el viejo contaría como cargado y después se pisaría, y los conteos
-  no serían iguales a los de una carga sin cortes.
-- *¿Y si los datos de la API cambian entre el corte y la reanudación?* Se sigue desde el
-  cursor; lo que cambió lo trae la siguiente corrida incremental (etapa 6).
-- *¿Cómo sabés que no duplica?* La tabla `precios` tiene clave (comercio, EAN) y
-  `staging_api` clave (corrida, comercio, posición): la base misma impide duplicar. Y la
-  prueba compara contra una carga sin cortes.

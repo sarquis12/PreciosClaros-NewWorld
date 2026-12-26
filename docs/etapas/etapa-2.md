@@ -87,22 +87,3 @@ print(r.filas_origen, len(r.validas), len(r.rechazadas), len(r.descartadas))
 for x in r.rechazadas: print(x.linea, x.motivo)
 "
 ```
-
-## Ideas para el cambio en vivo
-
-Cambios chicos que esta estructura permite hacer rápido:
-
-- Aceptar precios con 3 decimales o con signo `$`: se toca solo `parsear_precio` y su test.
-- Agregar un tercer CSV con otro formato: una entrada nueva en `ORIGENES`.
-- Rechazar fechas futuras: una línea en `parsear_fecha` con un motivo nuevo.
-
-## Preguntas probables en la defensa
-
-- *¿Por qué centavos enteros?* Porque `float` es binario y no representa exacto 0,10 o
-  0,29. Sumando cientos de precios, el total puede diferir en centavos y la conciliación
-  no cuadraría.
-- *¿Por qué validar antes de deduplicar?* Para que cada fila caiga en un solo grupo con
-  un motivo claro. Si se deduplicara antes, una fila inválida repetida contaría una vez
-  como descartada y otra como rechazada.
-- *¿Por qué una expresión regular antes de `Decimal`?* `Decimal` acepta cosas como
-  `1E3` o `NaN`. La regex asegura que el texto tenga exactamente la forma del origen.

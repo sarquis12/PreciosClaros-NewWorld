@@ -7,3 +7,6 @@ __pycache__/
 # Resultados de cada corrida (se regeneran, no se versionan)
 *.db
 salida/
+
+# Notas personales
+privado/

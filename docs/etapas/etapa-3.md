@@ -93,19 +93,3 @@ Origen: super_a   [CUADRA]
 fila sin precio suma 0).
 
 Para mirar la base: `sqlite3 salida/carrito.db "SELECT * FROM conciliacion"`.
-
-## Ideas para el cambio en vivo
-
-- Agregar una columna al informe (por ejemplo, el porcentaje de rechazadas): `texto_informe`.
-- Cambiar la regla del upsert para que siempre gane lo último cargado: sacar el `WHERE`.
-- Agregar el nombre del archivo de origen a `rechazados.csv`: `COLUMNAS_RECHAZADOS` y `escribir_rechazados`.
-
-## Preguntas probables en la defensa
-
-- *¿Qué pasa si corro dos veces?* Las mismas filas actualizan las mismas claves: siguen
-  68 precios. Se suma una corrida nueva con su propio informe.
-- *¿Por qué una transacción por origen?* Para que precios y conciliación queden juntos:
-  si el proceso se corta a mitad de un origen, no queda nada de ese origen a medias.
-- *¿Por qué la suma de control usa el monto aunque la fila se rechace?* Porque el
-  objetivo es demostrar que el total del archivo se repartió completo entre los tres
-  grupos. Si las rechazadas no sumaran, el total no cuadraría.

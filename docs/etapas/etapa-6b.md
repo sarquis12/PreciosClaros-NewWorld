@@ -103,23 +103,3 @@ python -m carrito cargar                        # terminal 2 (termina solo)
 uvicorn consulta.app:app --port 8001            # terminal 2, después de la carga
 python -m http.server 8080 --directory front    # terminal 3
 ```
-
-## Ideas para el cambio en vivo
-
-- Agregar una columna a una tabla del front (por ejemplo, el EAN en Precios).
-- Botón «Cargar lista de ejemplo» en Comparar carrito.
-- Un endpoint nuevo en `consulta/app.py` (por ejemplo, `GET /comercios`) y usarlo en el front.
-- Cambiar el puerto del front: `ports` en el compose y `CONSULTA_ORIGEN_FRONT`.
-
-## Preguntas probables en la defensa
-
-- *¿Por qué una API de consulta aparte y no usar la API simulada?* La API simulada
-  representa a un comercio externo; la de consulta es nuestra y expone nuestros datos ya
-  limpios. Mezclarlas confundiría quién es quién.
-- *¿Qué es CORS y por qué lo configuraste?* El front está en el puerto 8080 y la API en el
-  8001: para el navegador son sitios distintos. Sin el permiso de la API, el navegador no
-  deja leer la respuesta. Se autoriza solo al front.
-- *¿Por qué `textContent` y no `innerHTML`?* Los datos rechazados vienen tal cual de los
-  archivos de los comercios. Si alguno tuviera HTML, con `innerHTML` se ejecutaría.
-- *¿Qué pasa si la base no existe todavía?* La API responde 503 y la página muestra el
-  mensaje en la franja roja.

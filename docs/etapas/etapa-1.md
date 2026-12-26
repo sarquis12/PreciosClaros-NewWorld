@@ -61,12 +61,3 @@ python -c "print(open('datos/entrada/super_b.csv', encoding='cp1252').read()[:20
 Se verificó además, con un script descartable, que los 40 EAN del catálogo tienen
 dígito verificador válido y que las únicas filas con EAN inválido son las previstas:
 línea 40 y 41 de `super_a.csv` y línea 42 de `super_b.csv`.
-
-## Preguntas probables en la defensa
-
-- *¿Por qué no detectar el encoding automáticamente?* Porque la detección es una
-  adivinanza (por ejemplo con `chardet`) y puede fallar en archivos cortos. Cada comercio
-  manda siempre el mismo formato, así que es más simple y seguro declararlo.
-- *¿Por qué se rechaza `2026-12-18` en Súper B si es una fecha válida?* Porque no es el
-  formato de ese origen. Aceptar varios formatos abre la puerta a ambigüedades como
-  `05/06/2026` (¿5 de junio o 6 de mayo?).

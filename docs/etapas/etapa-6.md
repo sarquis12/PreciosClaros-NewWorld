@@ -104,24 +104,3 @@ Salida esperada de la segunda corrida sin cambios en los archivos, Súper A:
 `42 = 0 cargadas + 35 sin cambios + 6 rechazadas + 1 descartada`. La descartada es el
 azúcar viejo (línea 7): como nunca se cargó, no tiene huella; se vuelve a evaluar y se
 descarta porque el archivo tiene una versión más reciente (línea 37).
-
-## Ideas para el cambio en vivo
-
-- Cambiar el margen de la API: `MARGEN` en `cargar.py` y el test de `calcular_desde`.
-- Que el comparador muestre también la diferencia en porcentaje.
-- Que un súper incompleto sí compita si le falta un solo producto (cambiar `conclusion`).
-- Agregar en el comparador la columna «cuántos productos tiene» de la lista.
-
-## Preguntas probables en la defensa
-
-- *¿Por qué hash por fila y no la fecha del archivo?* Los archivos no traen una marca de
-  qué cambió: llega el archivo entero de nuevo. Comparar fila por fila contra lo ya
-  cargado es la forma de saber qué es nuevo sin depender del comercio.
-- *¿Por qué la API usa marca de agua y no hash?* Porque la API sí puede filtrar en el
-  servidor (`desde`): pedir solo lo nuevo ahorra pedidos y 429. El hash se usa además
-  para lo que vuelve por el margen.
-- *¿Para qué el margen?* Si un registro se carga en el origen con la misma fecha que la
-  marca (o con un reloj atrasado) mientras se descargaba, pedir exactamente `> marca` lo
-  perdería para siempre. Pedir una hora más y descartar lo repetido es más seguro.
-- *¿Por qué un súper con faltantes no compite?* Su total es más bajo porque le faltan
-  cosas, no porque sea más barato. Compararlo engañaría a la persona.

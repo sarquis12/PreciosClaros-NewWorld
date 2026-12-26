@@ -94,23 +94,3 @@ python -m pytest -v                                                       # 71 p
 
 Para ver la API a mano: `curl -i http://localhost:8000/precios` (repetirlo hasta ver un
 429) o abrir `http://localhost:8000/docs`, la documentación que genera FastAPI.
-
-## Ideas para el cambio en vivo
-
-- Cambiar el límite de intentos: `MAX_INTENTOS` en `cliente_api.py` y el test que lo usa.
-- Reintentar también ante 503: agregar el código en la condición de `pedir_pagina`.
-- Poner un tope a la espera (por ejemplo, nunca más de 30 s aunque `Retry-After` pida más).
-- Cambiar el tamaño de página: `API_TAMANO_PAGINA=5`.
-
-## Preguntas probables en la defensa
-
-- *¿Por qué no reintentar para siempre?* Porque si el servicio está caído, el proceso
-  quedaría colgado sin avisar. Con un límite, falla con un mensaje y la corrida queda
-  registrada como `fallida`.
-- *¿Por qué el cursor es opaco?* Para que el servidor pueda cambiar cómo pagina sin
-  romper a los clientes. El cliente solo devuelve lo que recibió.
-- *¿Cómo probás las esperas sin que el test tarde?* Inyectando `dormir`: en producción es
-  `time.sleep`, en el test una función que guarda los segundos en una lista.
-- *¿Qué pasa si los datos cambian mientras pagino?* Con un cursor por offset se podría
-  saltear o repetir un registro. El upsert evita duplicados en la base, y la etapa 6
-  (watermark con solapamiento) cubre lo que cambió.

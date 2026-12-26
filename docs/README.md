@@ -1,7 +1,7 @@
 # Documentación del proceso
 
 Esta carpeta registra **cómo** se construyó el proyecto, etapa por etapa. El README de
-la raíz describe **qué** hace; esta carpeta sirve para preparar la defensa y para que
+la raíz describe **qué** hace; esta carpeta sirve para que
 cada decisión tenga su porqué escrito.
 
 | Archivo | Para qué sirve |
@@ -23,4 +23,3 @@ cada decisión tenga su porqué escrito.
 | 6 | Carga incremental y comparador del carrito | Hecha |
 | 6b | Front web separado del backend (API de consulta y página HTML + JS) y `docker compose up` | Hecha |
 | 7 | README completo y MANUAL.md con capturas | Hecha |
-| 8 | Ensayo de la defensa | Pendiente |
