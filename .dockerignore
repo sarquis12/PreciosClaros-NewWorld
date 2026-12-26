@@ -4,3 +4,5 @@ __pycache__
 .pytest_cache
 .venv
 privado
+# El front tiene su propia imagen (front/Dockerfile)
+front
