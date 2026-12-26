@@ -66,7 +66,7 @@ EAN y cada corrida deja un informe de lo cargado y lo rechazado.
   `rechazados_<n>.csv` con el motivo por fila.
 - **Comparador del carrito** por consola (`python -m carrito comparar lista.csv`) y en
   una **página web separada del backend**, que consulta una API de solo lectura.
-- **104 pruebas** con pytest y **un comando** para levantar todo: `docker compose up`.
+- **106 pruebas** con pytest y **un comando** para levantar todo: `docker compose up`.
 
 ## Punto del núcleo → dónde se demuestra
 
@@ -78,7 +78,7 @@ EAN y cada corrida deja un informe de lo cargado y lo rechazado.
 | 4 | Reanudar tras un corte sin duplicar | `carrito/cargar.py` (`descargar_api`), `carrito/base.py` (`guardar_pagina`) | `python scripts/demostrar_reanudacion.py`: mata la carga a mitad, la retoma y termina con `IGUALES` | `tests/test_reanudacion.py` |
 | 5 | Carga incremental: la segunda corrida trae solo lo nuevo o cambiado | `carrito/procesar.py` (`huella`), `carrito/cargar.py` (`calcular_desde`) | Segundo `docker compose up` o `python scripts/demostrar_incremental.py`: columna «sin cambios» del informe | `tests/test_incremental.py` |
 | 6 | Informe de conciliación por corrida que cuadra y rechazados con motivo por fila | `carrito/conciliacion.py` | `salida/informe_<n>.txt`, `salida/rechazados_<n>.csv`, pestañas Corridas y Rechazados | `tests/test_conciliacion.py` |
-| 7 | Pruebas de las transformaciones; todo se levanta con un comando | `tests/`, `docker-compose.yml` | `docker compose up --build` | `python -m pytest` (104 pruebas) |
+| 7 | Pruebas de las transformaciones; todo se levanta con un comando | `tests/`, `docker-compose.yml` | `docker compose up --build` | `python -m pytest` (106 pruebas) |
 
 ## Cómo correrlo sin Docker
 
@@ -319,9 +319,10 @@ variable. El script `scripts/demostrar_reanudacion.py` hace la prueba con un cor
 La segunda corrida trae solo lo nuevo o cambiado:
 
 - **Archivos:** cada fila cargada deja su huella (un hash SHA-256 del texto original de
-  la fila). En la corrida siguiente, una fila con huella conocida va directo a
-  «sin cambios», sin volver a validarse ni cargarse. Si cambia cualquier campo, cambia la
-  huella y la fila se procesa. Las filas rechazadas no dejan huella: se vuelven a evaluar
+  la fila). En la corrida siguiente, una fila con huella conocida que coincide con lo
+  guardado va a «sin cambios» y no se vuelve a cargar. Si cambia cualquier campo, cambia
+  la huella y la fila se carga. Si un precio cambia y después vuelve al valor anterior, su
+  huella es conocida pero ya no coincide con lo guardado: también se carga. Las filas rechazadas no dejan huella: se vuelven a evaluar
   y siguen apareciendo en `rechazados.csv` hasta que el comercio las corrija.
 - **API:** se guarda la fecha `actualizado_en` más nueva recibida (marca de agua). La
   corrida siguiente pide `desde` = marca − 1 hora. Ese margen de solapamiento evita
@@ -429,8 +430,8 @@ es una implementación nueva, enfocada en el pipeline de datos.
 **Herramienta:** Claude Code (modelo Claude Opus 5.5), la única IA usada en el proyecto.
 
 **Para qué:** proponer la estructura del repositorio y los datos de prueba sucios,
-escribir el código y las pruebas de cada etapa, redactar la documentación (`docs/`,
-este README y el MANUAL) y generar las capturas del manual a partir de corridas reales.
+escribir el código y las pruebas de cada etapa y redactar la documentación (`docs/`,
+este README y el MANUAL).
 
 **Cómo se trabajó:** por etapas. Antes de cada etapa, la IA presentó las decisiones
 técnicas con alternativas y una recomendación, y no avanzó hasta que las confirmé (están

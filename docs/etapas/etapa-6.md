@@ -7,9 +7,9 @@ súper le conviene el carrito completo (la idea del proyecto).
 ## Carga incremental: cómo fluye una fila en la segunda corrida
 
 ```
-fila del archivo ──huella()──> ¿está en la tabla huellas?
-                                  ├─ sí ─> «sin cambios» (no se valida ni se carga)
-                                  └─ no ─> validar ─> deduplicar ─> upsert ─> se guarda su huella
+fila del archivo ─> validar ─> deduplicar ─> ¿huella conocida e igual a lo guardado?
+                                                ├─ sí ─> «sin cambios» (no se carga)
+                                                └─ no ─> upsert ─> se guarda su huella
 
 API:  marca de agua (2026-12-18T16:56:00Z) − 1 h ──> GET /precios?desde=2026-12-18T15:56:00Z
       llegan 2 registros ya conocidos (sin cambios) + los cambios nuevos (se cargan)
@@ -20,12 +20,17 @@ API:  marca de agua (2026-12-18T16:56:00Z) − 1 h ──> GET /precios?desde=20
 ### `carrito/procesar.py` (cambio)
 - `huella(comercio, fila)`: SHA-256 del texto original de los cuatro campos. Es como una
   «firma» de la fila: si cambia un carácter, cambia la firma.
-- `procesar_filas` recibe `huellas_conocidas`. Una fila con huella conocida va a
-  `sin_cambios` y no se valida. Las demás siguen igual que antes y llevan su huella en
-  el `Precio`.
+- `procesar_filas` recibe `huellas_conocidas` y `vigentes` (lo que hay guardado). Una
+  fila va a `sin_cambios` si su huella es conocida y coincide con lo guardado.
+- La huella sola no alcanza: si un precio pasa de 1493,50 a 1550 y vuelve a 1493,50 con la
+  misma fecha, la fila tiene huella conocida pero la base dice 1550. Hay que cargarla.
+- Se deduplica con todas las filas, también las conocidas. Si no, con dos precios del
+  mismo EAN y la misma fecha, la fila perdedora pisaría a la ganadora en la corrida
+  siguiente.
 
 ### `carrito/base.py` (cambio)
 - Tabla `huellas (comercio, huella)`: las filas ya cargadas.
+- `leer_vigentes`: lo guardado de un comercio, para comparar con lo que llega.
 - Tabla `marcas_agua (comercio, valor)`: la fecha más nueva recibida de la API. El
   upsert solo la deja avanzar (`WHERE excluded.valor > marcas_agua.valor`).
 - `conciliacion` suma las columnas `sin_cambios` y `suma_sin_cambios`.
@@ -35,7 +40,7 @@ La cuenta ahora tiene cuatro grupos: cargadas + sin cambios + rechazadas + desca
 El informe muestra la fila «sin cambios».
 
 ### `carrito/cargar.py` (cambio)
-- Lee las huellas del comercio antes de procesar, y `guardar_origen` guarda las de las
+- Lee las huellas y los precios vigentes del comercio antes de procesar, y `guardar_origen` guarda las de las
   filas cargadas en la misma transacción.
 - `calcular_desde`: marca de agua menos `MARGEN` (1 hora).
 - `nueva_marca_agua`: la fecha más nueva entre los registros con fecha válida (así el
@@ -98,7 +103,7 @@ python -m carrito comparar datos/lista_ejemplo.csv   # el total del Súper C sub
 Salida esperada de la segunda corrida sin cambios en los archivos, Súper A:
 `42 = 0 cargadas + 35 sin cambios + 6 rechazadas + 1 descartada`. La descartada es el
 azúcar viejo (línea 7): como nunca se cargó, no tiene huella; se vuelve a evaluar y se
-descarta porque la base tiene un precio más reciente.
+descarta porque el archivo tiene una versión más reciente (línea 37).
 
 ## Ideas para el cambio en vivo
 

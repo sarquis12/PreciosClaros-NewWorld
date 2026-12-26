@@ -120,3 +120,52 @@ def test_calcular_desde_resta_el_margen():
     assert calcular_desde(None) is None
     assert calcular_desde("2026-12-18T16:56:00Z") == "2026-12-18T15:56:00Z"
     assert calcular_desde("2026-12-01T00:30:00Z") == "2026-11-30T23:30:00Z"
+
+
+ARROZ = "7790000000010,Arroz largo fino 1 kg,1493.50,2026-12-10"
+
+
+def precio_arroz(carpeta):
+    con = base.conectar(carpeta / "carrito.db")
+    precio = con.execute("SELECT precio_centavos FROM precios WHERE comercio='super_a' "
+                         "AND ean='7790000000010'").fetchone()[0]
+    con.close()
+    return precio
+
+
+def test_precio_que_vuelve_al_valor_anterior_se_actualiza(entorno):
+    """1493,50 -> 1550 -> 1493,50 con la misma fecha: la fila de la tercera corrida ya
+    tiene huella (de la primera), pero no es lo que está guardado y hay que cargarla."""
+    carpeta, _ = entorno
+    ruta = carpeta / "datos/entrada/super_a.csv"
+    original = ruta.read_text(encoding="utf-8")
+    correr(entorno)
+
+    ruta.write_text(original.replace(ARROZ, ARROZ.replace("1493.50", "1550.00")), encoding="utf-8")
+    correr(entorno)
+    assert precio_arroz(carpeta) == 155000
+
+    ruta.write_text(original, encoding="utf-8")
+    tercera = correr(entorno)
+    assert precio_arroz(carpeta) == 149350
+    assert cuadra(tercera["super_a"])
+    assert grupos(tercera["super_a"]) == (1, 34, 6, 1)
+
+    cuarta = correr(entorno)  # y después queda estable
+    assert grupos(cuarta["super_a"]) == (0, 35, 6, 1)
+
+
+def test_dos_precios_con_la_misma_fecha_no_se_alternan(entorno):
+    """Gana la última fila del archivo, también en las corridas siguientes."""
+    carpeta, _ = entorno
+    ruta = carpeta / "datos/entrada/super_a.csv"
+    texto = ruta.read_text(encoding="utf-8")
+    ruta.write_text(texto + ARROZ.replace("1493.50", "1550.00") + "\n", encoding="utf-8")
+
+    correr(entorno)
+    assert precio_arroz(carpeta) == 155000
+    for _ in range(2):
+        siguiente = correr(entorno)
+        assert precio_arroz(carpeta) == 155000
+        assert siguiente["super_a"]["cargadas"] == 0
+        assert cuadra(siguiente["super_a"])

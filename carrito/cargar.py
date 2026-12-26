@@ -11,7 +11,7 @@ correr se retoma la corrida que quedó sin terminar:
 
 Carga incremental (etapa 6):
   - archivos: cada fila cargada deja su huella (hash). En la próxima corrida, una fila
-    con huella conocida va a «sin cambios» sin volver a procesarse.
+    con huella conocida que sigue siendo lo guardado va a «sin cambios» y no se recarga.
   - API: se guarda la fecha más nueva recibida (marca de agua) y la próxima corrida pide
     `desde` = marca - MARGEN. Lo que vuelve por el margen cae en «sin cambios» por huella.
 """
@@ -132,7 +132,9 @@ def cargar(raiz: Path, ruta_base: Path, carpeta_salida: Path,
                 print(f"  {nombre}: ya cargado en esta corrida, se saltea")
                 continue
             huellas = base.leer_huellas(conexion, nombre)
-            guardar_origen(conexion, corrida_id, nombre, procesar_origen(origen, raiz, huellas))
+            vigentes = base.leer_vigentes(conexion, nombre)
+            guardar_origen(conexion, corrida_id, nombre,
+                           procesar_origen(origen, raiz, huellas, vigentes))
             print(f"  {nombre}: cargado")
 
         for nombre, origen in ORIGENES_API.items():
@@ -143,7 +145,8 @@ def cargar(raiz: Path, ruta_base: Path, carpeta_salida: Path,
             descargar_api(conexion, corrida_id, nombre, cliente, dormir, cortar_despues_de_pagina)
             registros = base.leer_staging(conexion, corrida_id, nombre)
             huellas = base.leer_huellas(conexion, nombre)
-            resultado = procesar_filas(origen, filas_de_api(origen, registros), huellas)
+            vigentes = base.leer_vigentes(conexion, nombre)
+            resultado = procesar_filas(origen, filas_de_api(origen, registros), huellas, vigentes)
             guardar_origen(conexion, corrida_id, nombre, resultado,
                            marca_agua=nueva_marca_agua(origen, registros))
             print(f"  {nombre}: cargado")

@@ -1,7 +1,8 @@
 """Procesa un origen (archivo o API): valida cada fila y deduplica.
 
 El resultado separa cada fila de origen en exactamente uno de cuatro grupos:
-  - sin_cambios:  la misma fila ya se cargó en una corrida anterior (misma huella)
+  - sin_cambios:  ya se cargó en una corrida anterior (misma huella) y no hay que volver a
+                  guardarla
   - validas:      pasan todas las reglas (se cargan en la base)
   - rechazadas:   no cumplen una regla; llevan el motivo
   - descartadas:  son válidas pero repetidas (duplicado exacto o versión anterior)
@@ -158,20 +159,27 @@ def deduplicar(precios: list) -> tuple[list, list]:
     return conservados, descartados
 
 
-def procesar_origen(origen: Origen, raiz: Path = Path("."), huellas_conocidas=frozenset()) -> Resultado:
+def procesar_origen(origen: Origen, raiz: Path = Path("."), huellas_conocidas=frozenset(),
+                    vigentes: dict | None = None) -> Resultado:
     """Procesa un origen en archivo CSV."""
-    return procesar_filas(origen, leer_filas(origen, raiz), huellas_conocidas)
+    return procesar_filas(origen, leer_filas(origen, raiz), huellas_conocidas, vigentes)
 
 
-def procesar_filas(origen, filas, huellas_conocidas=frozenset()) -> Resultado:
+def procesar_filas(origen, filas, huellas_conocidas=frozenset(),
+                   vigentes: dict | None = None) -> Resultado:
     """Valida y deduplica filas ya leídas: (número de línea, fila con nombres comunes).
 
     Es igual para archivos y para la API: solo cambia de dónde vienen las filas.
-    `huellas_conocidas` son las de las filas ya cargadas en corridas anteriores: esas
-    filas van a «sin cambios» y no se vuelven a procesar (carga incremental).
+
+    Carga incremental: `huellas_conocidas` son las de las filas cargadas en corridas
+    anteriores y `vigentes` es lo que hay guardado, ean -> (descripción, centavos, fecha).
+    Una fila que gana la deduplicación va a «sin cambios» si tiene huella conocida y
+    además es lo que está guardado. La huella sola no alcanza: si un precio cambia y
+    después vuelve al valor anterior, su huella es conocida pero hay que cargarlo.
     """
+    vigentes = vigentes or {}
     resultado = Resultado()
-    validas = []
+    aceptadas = []
     for linea, fila in filas:
         resultado.filas_origen += 1
         monto = monto_de_control(fila["precio"], origen.formato_precio)
@@ -179,15 +187,25 @@ def procesar_filas(origen, filas, huellas_conocidas=frozenset()) -> Resultado:
             resultado.filas_sin_monto += 1
         else:
             resultado.suma_origen += monto
-        h = huella(origen.comercio, fila)
-        if h in huellas_conocidas:
-            resultado.sin_cambios.append(SinCambio(linea, monto))
-            continue
         try:
             precio = validar_fila(origen, linea, fila)
-            precio.huella = h
-            validas.append(precio)
+            precio.huella = huella(origen.comercio, fila)
+            aceptadas.append(precio)
         except ErrorDeDato as error:
             resultado.rechazadas.append(Rechazo(linea, str(error), fila, monto))
-    resultado.validas, resultado.descartadas = deduplicar(validas)
+
+    # Se deduplica con todas las filas, también las conocidas: así una fila que ya perdió
+    # contra otra del mismo EAN vuelve a perder en las corridas siguientes.
+    ganadoras, perdedoras = deduplicar(aceptadas)
+    for p in ganadoras:
+        guardado = vigentes.get(p.ean) == (p.descripcion, p.precio_centavos, p.fecha.isoformat())
+        if p.huella in huellas_conocidas and guardado:
+            resultado.sin_cambios.append(SinCambio(p.linea, p.precio_centavos))
+        else:
+            resultado.validas.append(p)
+    for d in perdedoras:
+        if d.precio.huella in huellas_conocidas:
+            resultado.sin_cambios.append(SinCambio(d.linea, d.precio.precio_centavos))
+        else:
+            resultado.descartadas.append(d)
     return resultado

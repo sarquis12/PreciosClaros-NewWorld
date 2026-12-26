@@ -152,3 +152,9 @@ confirmación de Elias antes de programarse).
 | D68 | Las capturas del MANUAL se generan de corridas reales en este entorno: la consola a partir de la salida real de `docker compose up` y la página con un navegador automatizado | El manual queda completo; se pueden reemplazar por capturas propias en el ensayo. |
 | D69 | El MANUAL sigue el camino Docker Desktop → `docker compose up` → página web; los comandos de consola van en un apéndice | Es el camino más corto para alguien que no programa. |
 | D70 | En «Uso de IA», el ejemplo de corrección queda pendiente hasta el ensayo: no se inventa | La consigna pide un ejemplo real. |
+
+## Correcciones posteriores (a revisar por Elias)
+
+| # | Decisión | Alternativa descartada |
+|---|---|---|
+| D71 | «Sin cambios» exige huella conocida **y** que la fila coincida con lo guardado; se deduplica con todas las filas | Solo la huella: un precio que volvía a su valor anterior con la misma fecha no se actualizaba, y dos precios con la misma fecha se alternaban entre corridas. |

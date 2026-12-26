@@ -86,7 +86,7 @@ front y no otro origen) y la respuesta 503 sin base.
 ## Cómo verificarlo
 
 ```bash
-python -m pytest -v          # 104 passed
+python -m pytest -v          # 106 passed
 docker compose up --build    # y abrir http://localhost:8080
 ```
 

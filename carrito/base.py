@@ -269,6 +269,14 @@ def leer_huellas(conexion: sqlite3.Connection, comercio: str) -> frozenset:
     return frozenset(f[0] for f in filas)
 
 
+def leer_vigentes(conexion: sqlite3.Connection, comercio: str) -> dict:
+    """Lo que hay guardado de un comercio: ean -> (descripción, centavos, fecha)."""
+    filas = conexion.execute(
+        "SELECT ean, descripcion, precio_centavos, fecha_precio FROM precios WHERE comercio = ?",
+        (comercio,))
+    return {f["ean"]: (f["descripcion"], f["precio_centavos"], f["fecha_precio"]) for f in filas}
+
+
 def guardar_huellas(conexion: sqlite3.Connection, comercio: str, huellas) -> None:
     conexion.executemany(
         "INSERT OR IGNORE INTO huellas VALUES (?, ?)", [(comercio, h) for h in huellas]
