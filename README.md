@@ -25,6 +25,9 @@ Eso levanta cuatro servicios:
 | `consulta` | API de solo lectura sobre la base, para el front | http://localhost:8001/docs |
 | `front` | Página web: comparar carrito, precios, corridas y rechazados | **http://localhost:8080** |
 
+Los CSV se leen de `datos/entrada/` en cada corrida: se pueden reemplazar sin
+reconstruir la imagen.
+
 El informe de conciliación aparece en la consola (líneas que empiezan con
 `pipeline-1`) y queda, junto con la base y los rechazados, en la carpeta `salida/`. Cada
 vez que se hace `docker compose up` corre una carga nueva: la segunda trae solo lo nuevo

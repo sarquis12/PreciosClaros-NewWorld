@@ -158,3 +158,4 @@ confirmación de Elias antes de programarse).
 | # | Decisión | Alternativa descartada |
 |---|---|---|
 | D71 | «Sin cambios» exige huella conocida **y** que la fila coincida con lo guardado; se deduplica con todas las filas | Solo la huella: un precio que volvía a su valor anterior con la misma fecha no se actualizaba, y dos precios con la misma fecha se alternaban entre corridas. |
+| D72 | `datos/` se monta en Docker en modo solo lectura | Copiarla en la imagen: al reemplazar un CSV sin `--build` se cargaba el viejo. |

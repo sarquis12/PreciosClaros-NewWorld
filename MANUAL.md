@@ -62,6 +62,30 @@ los precios de este proyecto son de prueba.
 funcionar. Para apagar todo, volvé a la terminal, apretá `Ctrl + C` y después escribí
 `docker compose down`.
 
+### Cómo cargar archivos nuevos de los supermercados
+
+Los supermercados A y B mandan un archivo cada uno. Están en la carpeta `datos\entrada`
+del proyecto. Cuando te manden uno nuevo:
+
+1. Guardá una copia del archivo anterior en otra carpeta, por si la necesitás.
+2. Poné el archivo nuevo en `datos\entrada` **con el mismo nombre** que tenía el
+   anterior: `super_a.csv` o `super_b.csv`.
+3. Repetí `docker compose up`. El informe muestra en «cargadas» lo nuevo o cambiado.
+
+El supermercado C no manda archivo: sus precios se piden solos en cada carga.
+
+Usá el archivo tal como lo mandó el supermercado, sin abrirlo y guardarlo con Excel:
+Excel puede cambiar los códigos de barras, las fechas o las tildes. Cada archivo tiene su
+formato acordado:
+
+| Archivo | Columnas | Separador | Precio | Fecha | Tipo de texto |
+|---|---|---|---|---|---|
+| `super_a.csv` | `ean`, `descripcion`, `precio`, `actualizado` | coma | `1234.50` | `2026-12-18` | UTF-8 |
+| `super_b.csv` | `EAN`, `Descripción`, `Precio`, `Fecha Actualización` | punto y coma | `1.234,50` | `18/12/2026` | Windows-1252 |
+
+La página muestra solo los productos del catálogo (`datos\catalogo.csv`). Si el archivo
+trae un producto que no está ahí, su precio se guarda pero no aparece en la página.
+
 ## 4. Cómo usar la página
 
 La página tiene cuatro pestañas.
@@ -183,6 +207,7 @@ Motivos posibles y qué pedirle al supermercado:
 | En la página, una franja roja: «No se pudo conectar con la API de consulta» | La parte que entrega los datos a la página no está funcionando: se cerró la terminal o todavía está cargando. | Fijate en la terminal que la carga haya terminado (`pipeline-1 exited with code 0`). Si cerraste la terminal, repetí `docker compose up`. |
 | En la página: «La API respondió 503: Todavía no hay datos» (solo si se levantó sin Docker, ver el apéndice) | Se abrió la página antes de hacer la primera carga. | Corré la carga (`python -m carrito cargar`) y recargá la página. |
 | En la terminal: `ERROR: la API del Súper C falló: la API siguió respondiendo 429 después de 5 intentos`, y después que el servicio `pipeline` no terminó bien | El supermercado C pidió esperar demasiadas veces seguidas. Lo ya cargado de los otros supermercados queda guardado. La página no arranca porque espera a que la carga termine bien. | Repetí `docker compose up`: la carga **retoma** donde quedó. |
+| En la terminal: `faltan columnas` | El archivo de un supermercado no tiene las columnas acordadas o usa otro separador. | Compará la primera línea con la tabla de la sección 3 y pedí el archivo corregido. |
 | La terminal se cerró o se cortó la luz en medio de la carga | La carga quedó a medias. | Repetí `docker compose up`. La carga muestra «Retomando corrida...» y termina sin duplicar nada. |
 | Un error que dice `has no column named` (por ejemplo `table conciliacion has no column named sin_cambios`) | Quedó una carpeta `salida` de una versión anterior del proyecto. | Apagá todo (`docker compose down`), borrá la carpeta `salida` y repetí. Se pierde el historial de corridas. |
 

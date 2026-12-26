@@ -30,6 +30,8 @@ services:
       CARRITO_API_URL: http://api_simulada:8000
     volumes:
       - ./salida:/app/salida
+      # Los CSV se leen de esta carpeta: se pueden reemplazar sin reconstruir la imagen.
+      - ./datos:/app/datos:ro
     depends_on:
       api_simulada:
         condition: service_healthy
@@ -44,6 +46,7 @@ services:
       CONSULTA_ORIGEN_FRONT: http://localhost:8080
     volumes:
       - ./salida:/app/salida
+      - ./datos:/app/datos:ro
     depends_on:
       pipeline:
         condition: service_completed_successfully
