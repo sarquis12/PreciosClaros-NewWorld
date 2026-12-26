@@ -122,7 +122,7 @@ confirmación de Elias antes de programarse).
 
 | # | Decisión | Motivo | Estado |
 |---|---|---|---|
-| D17 | Front web separado del backend como etapa 6b: API de consulta en FastAPI sobre SQLite y una página estática HTML + JS sin framework, en su propio contenedor | El núcleo va primero; sin framework ni paso de build, cada línea se puede explicar en la defensa. Descartado React + Vite por sumar Node y más código. | Elegida por Elias |
+| D17 | Front web separado del backend como etapa 6b: API de consulta en FastAPI sobre SQLite y una página estática HTML + JS sin framework, en su propio contenedor | El núcleo va primero; sin framework ni paso de build, cada línea se puede explicar en la defensa. Descartado React + Vite por sumar Node y más código. | Elegida por Elias; el front sin framework se reemplazó en la etapa 8 (D73) |
 
 ## Tomadas antes de la etapa 6b (confirmadas por Elias)
 
@@ -159,3 +159,12 @@ confirmación de Elias antes de programarse).
 |---|---|---|
 | D71 | «Sin cambios» exige huella conocida **y** que la fila coincida con lo guardado; se deduplica con todas las filas | Solo la huella: un precio que volvía a su valor anterior con la misma fecha no se actualizaba, y dos precios con la misma fecha se alternaban entre corridas. |
 | D72 | `datos/` se monta en Docker en modo solo lectura | Copiarla en la imagen: al reemplazar un CSV sin `--build` se cargaba el viejo. |
+
+## Etapa 8: front nuevo
+
+| # | Decisión | Alternativa descartada | Estado |
+|---|---|---|---|
+| D73 | Rehacer el front con Node: React + TypeScript + Vite | Seguir sin framework (D17), o Angular: más estructura de la que necesitan cuatro pantallas. | Pedida por Elias; React, a revisar |
+| D74 | Tomar ideas de diseño del front de Mayorista Claro, con código propio | Copiar sus archivos: es de un proyecto en equipo, no tiene licencia y trae partes que acá no hacen falta. | A revisar por Elias |
+| D75 | Sin Bootstrap, sin enrutador y sin biblioteca de estado: CSS propio, `#seccion` en la dirección y `useState` | Sumarlos: más dependencias para explicar y poco que resolver. | A revisar por Elias |
+| D76 | El front tiene su propia imagen: Node compila y nginx sirve | Compilar a mano antes de levantar: dejaría de ser un solo comando. | A revisar por Elias |

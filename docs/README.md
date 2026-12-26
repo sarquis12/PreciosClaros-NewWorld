@@ -23,3 +23,4 @@ cada decisión tenga su porqué escrito.
 | 6 | Carga incremental y comparador del carrito | Hecha |
 | 6b | Front web separado del backend (API de consulta y página HTML + JS) y `docker compose up` | Hecha |
 | 7 | README completo y MANUAL.md con capturas | Hecha |
+| 8 | Front nuevo en React y TypeScript | Hecha |

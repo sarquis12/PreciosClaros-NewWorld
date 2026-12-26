@@ -1,6 +1,6 @@
 # Registro para la sección «Uso de IA»
 
-**Herramienta:** Claude Code (modelo Claude Opus 5.5). Es la única IA usada en el proyecto.
+**Herramienta:** Claude Code (modelos Claude Opus 5.5 y 5.6). Es la única IA usada en el proyecto.
 
 **Para qué se usó:** estructura del repositorio, datos de prueba sucios, código y pruebas
 de cada etapa, documentación (`docs/`, README, MANUAL) y capturas del MANUAL.
@@ -14,7 +14,7 @@ tomó durante cada etapa están marcadas «a revisar por Elias».
 
 | Etapa | Qué propuso la IA | Qué cambié y por qué |
 |---|---|---|
-| — | *(pendiente: se registra al probar el sistema en el ensayo de la etapa 8)* | |
+| 8 | Página en HTML y JavaScript sin frameworks; descartó React por sumar Node y más código (D17) | Pedí rehacerla con Node, tomando como referencia el front de Mayorista Claro. La IA eligió React entre las opciones que di (Node.js o Angular) y escribió el código (D73). |
 
 ## Cambios de rumbo durante el trabajo (no son correcciones a la IA)
 

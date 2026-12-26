@@ -88,34 +88,41 @@ trae un producto que no está ahí, su precio se guarda pero no aparece en la p�
 
 ## 4. Cómo usar la página
 
-La página tiene cuatro pestañas.
+La página tiene cuatro pestañas. Con el botón de arriba a la derecha se cambia entre modo
+claro y oscuro.
 
 ### Comparar carrito
 
-1. En la lista de productos, poné la **cantidad** de cada uno que comprás (dejá 0 en los
-   que no).
-2. Tocá **Comparar carrito**.
-3. Arriba aparece la respuesta: qué supermercado conviene y cuánto ahorrás frente al más
-   caro. Debajo, el total de cada supermercado.
+1. Buscá un producto (no importan las tildes ni las mayúsculas) y tocá **Agregar**. Con
+   **−** y **+** cambiás la cantidad; también podés escribirla. Con **−** en 1, el producto
+   se quita.
+2. Lo que elegís aparece en **Mi lista**, a la derecha. En el celular está debajo de los
+   productos: tocá **Ver mi lista** para llegar. Para probar sin armar una, con la lista
+   vacía tocá **Cargar lista de ejemplo**.
+3. Tocá **Comparar carrito**.
+4. Aparece qué supermercado te conviene y cuánto ahorrás frente al más caro. Debajo, el
+   total de cada supermercado.
 
 ![Pestaña Comparar carrito con el resultado](docs/capturas/04_web_comparar.png)
 
-Cómo leer la tabla:
+Cómo leer el resultado:
 
 - **Total:** lo que pagarías por toda tu lista en ese supermercado.
 - **Precio más viejo:** la fecha del precio más antiguo que se usó para ese total. Sirve
   para saber qué tan actualizado está.
-- **Estado:** «completo» si el supermercado tiene todos tus productos. Si dice
-  «faltan 1: Arroz...», a ese supermercado le falta algo. Su total es más bajo porque no
+- **Completo:** el supermercado tiene todos tus productos. Si dice
+  «Falta 1: Arroz...», a ese supermercado le falta algo. Su total es más bajo porque no
   incluye ese producto, por eso **no compite** por el más barato.
 
-«Vaciar lista» pone todas las cantidades en 0.
+Si cambiás la lista, el resultado se oculta: tocá de nuevo **Comparar carrito**. **Vaciar
+lista** quita todos los productos. La lista queda guardada en ese navegador aunque cierres
+la página.
 
 ### Precios por producto
 
-El precio de cada producto en cada supermercado, con su fecha debajo. En verde, el más
-barato de cada producto. «no hay» significa que ese supermercado no tiene un precio
-válido para ese producto.
+El precio de cada producto en cada supermercado, con su fecha debajo. Con una ★, el más
+barato de cada producto. Arriba podés buscar uno. «no hay» significa que ese supermercado
+no tiene un precio válido para ese producto.
 
 ![Pestaña Precios por producto](docs/capturas/05_web_precios.png)
 
@@ -129,8 +136,8 @@ de la más nueva a la más vieja.
 
 ### Rechazados
 
-Las filas que se apartaron por tener errores, en la corrida que elijas arriba. Cada una
-muestra el dato **tal como lo mandó el supermercado** y el motivo (ver la sección 6).
+Las filas que se apartaron por tener errores, en la corrida que elijas arriba. También podés
+ver las de un solo supermercado. Cada una muestra el dato **tal como lo mandó el supermercado** y el motivo (ver la sección 6).
 
 ![Pestaña Rechazados](docs/capturas/07_web_rechazados.png)
 
@@ -204,14 +211,14 @@ Motivos posibles y qué pedirle al supermercado:
 |---|---|---|
 | En la terminal: `error during connect` o `Cannot connect to the Docker daemon` | Docker Desktop no está abierto. | Abrí Docker Desktop, esperá a que diga «Engine running» y repetí el comando. |
 | En la terminal: `port is already allocated` | Otro programa usa el puerto 8000, 8001 o 8080. | Cerrá ese programa (o una copia anterior de Carrito Justo con `docker compose down`) y repetí. |
-| En la página, una franja roja: «No se pudo conectar con la API de consulta» | La parte que entrega los datos a la página no está funcionando: se cerró la terminal o todavía está cargando. | Fijate en la terminal que la carga haya terminado (`pipeline-1 exited with code 0`). Si cerraste la terminal, repetí `docker compose up`. |
+| En la página, un recuadro rojo: «No se pudo conectar con la API de consulta» | La parte que entrega los datos a la página no está funcionando: se cerró la terminal o todavía está cargando. | Fijate en la terminal que la carga haya terminado (`pipeline-1 exited with code 0`). Si cerraste la terminal, repetí `docker compose up`. Después tocá **Reintentar**. |
 | En la página: «La API respondió 503: Todavía no hay datos» (solo si se levantó sin Docker, ver el apéndice) | Se abrió la página antes de hacer la primera carga. | Corré la carga (`python -m carrito cargar`) y recargá la página. |
 | En la terminal: `ERROR: la API del Súper C falló: la API siguió respondiendo 429 después de 5 intentos`, y después que el servicio `pipeline` no terminó bien | El supermercado C pidió esperar demasiadas veces seguidas. Lo ya cargado de los otros supermercados queda guardado. La página no arranca porque espera a que la carga termine bien. | Repetí `docker compose up`: la carga **retoma** donde quedó. |
 | En la terminal: `faltan columnas` | El archivo de un supermercado no tiene las columnas acordadas o usa otro separador. | Compará la primera línea con la tabla de la sección 3 y pedí el archivo corregido. |
 | La terminal se cerró o se cortó la luz en medio de la carga | La carga quedó a medias. | Repetí `docker compose up`. La carga muestra «Retomando corrida...» y termina sin duplicar nada. |
 | Un error que dice `has no column named` (por ejemplo `table conciliacion has no column named sin_cambios`) | Quedó una carpeta `salida` de una versión anterior del proyecto. | Apagá todo (`docker compose down`), borrá la carpeta `salida` y repetí. Se pierde el historial de corridas. |
 
-![Franja roja cuando la página no puede conectarse](docs/capturas/08_web_error_sin_api.png)
+![Recuadro rojo cuando la página no puede conectarse](docs/capturas/08_web_error_sin_api.png)
 
 ## 8. Dónde quedan los resultados
 
