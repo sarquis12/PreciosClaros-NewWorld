@@ -3,6 +3,9 @@
 **Objetivo:** mostrar los datos en una página web que funcione separada del backend, y
 cumplir el punto 7 del núcleo: todo se levanta con un comando.
 
+> El front de esta etapa se reemplazó en la [etapa 8](etapa-8.md). La API de consulta y la
+> separación entre front y backend siguen igual. Lo que sigue describe la primera versión.
+
 ## Cómo encajan las piezas
 
 ```

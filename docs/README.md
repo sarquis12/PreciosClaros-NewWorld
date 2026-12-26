@@ -1,13 +1,12 @@
 # Documentación del proceso
 
 Esta carpeta registra **cómo** se construyó el proyecto, etapa por etapa. El README de
-la raíz describe **qué** hace; esta carpeta sirve para que
-cada decisión tenga su porqué escrito.
+la raíz describe **qué** hace; esta carpeta explica qué se
+hizo en cada etapa y para qué sirve cada archivo.
 
 | Archivo | Para qué sirve |
 |---|---|
 | [`etapas/`](etapas/) | Un archivo por etapa: qué se hizo, qué hace cada archivo y cómo verificarlo. |
-| [`decisiones.md`](decisiones.md) | Decisiones técnicas: las tomadas (con su motivo) y las pendientes de confirmar. |
 | [`capturas/`](capturas/) | Capturas del MANUAL, tomadas de corridas reales. |
 | [`uso_ia.md`](uso_ia.md) | Herramientas de IA usadas y propuestas que se corrigieron. Alimenta la sección «Uso de IA» del README. |
 
@@ -23,3 +22,4 @@ cada decisión tenga su porqué escrito.
 | 6 | Carga incremental y comparador del carrito | Hecha |
 | 6b | Front web separado del backend (API de consulta y página HTML + JS) y `docker compose up` | Hecha |
 | 7 | README completo y MANUAL.md con capturas | Hecha |
+| 8 | Front nuevo en React y TypeScript | Hecha |

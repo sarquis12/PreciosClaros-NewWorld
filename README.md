@@ -68,8 +68,9 @@ EAN y cada corrida deja un informe de lo cargado y lo rechazado.
 - **Informe de conciliación por corrida** (conteos y sumas de control que cuadran) y
   `rechazados_<n>.csv` con el motivo por fila.
 - **Comparador del carrito** por consola (`python -m carrito comparar lista.csv`) y en
-  una **página web separada del backend**, que consulta una API de solo lectura.
-- **106 pruebas** con pytest y **un comando** para levantar todo: `docker compose up`.
+  una **página web separada del backend** (React y TypeScript), que consulta una API de
+  solo lectura.
+- **106 pruebas** del backend con pytest, **13** del front con Vitest y **un comando** para levantar todo: `docker compose up`.
 
 ## Punto del núcleo → dónde se demuestra
 
@@ -81,11 +82,11 @@ EAN y cada corrida deja un informe de lo cargado y lo rechazado.
 | 4 | Reanudar tras un corte sin duplicar | `carrito/cargar.py` (`descargar_api`), `carrito/base.py` (`guardar_pagina`) | `python scripts/demostrar_reanudacion.py`: mata la carga a mitad, la retoma y termina con `IGUALES` | `tests/test_reanudacion.py` |
 | 5 | Carga incremental: la segunda corrida trae solo lo nuevo o cambiado | `carrito/procesar.py` (`huella`), `carrito/cargar.py` (`calcular_desde`) | Segundo `docker compose up` o `python scripts/demostrar_incremental.py`: columna «sin cambios» del informe | `tests/test_incremental.py` |
 | 6 | Informe de conciliación por corrida que cuadra y rechazados con motivo por fila | `carrito/conciliacion.py` | `salida/informe_<n>.txt`, `salida/rechazados_<n>.csv`, pestañas Corridas y Rechazados | `tests/test_conciliacion.py` |
-| 7 | Pruebas de las transformaciones; todo se levanta con un comando | `tests/`, `docker-compose.yml` | `docker compose up --build` | `python -m pytest` (106 pruebas) |
+| 7 | Pruebas de las transformaciones; todo se levanta con un comando | `tests/`, `docker-compose.yml` | `docker compose up --build` | `python -m pytest` (106 pruebas) y, en `front/`, `npm test` (13) |
 
 ## Cómo correrlo sin Docker
 
-Requiere Python 3.12 o superior.
+Requiere Python 3.12 o superior y, para la página, Node.js 24.
 
 ```bash
 pip install -r requirements.txt
@@ -101,7 +102,7 @@ python -m pytest              # corre las pruebas (no necesitan la API levantada
 
 # Front web (otra terminal cada uno)
 uvicorn consulta.app:app --port 8001          # API de consulta
-python -m http.server 8080 --directory front  # página en http://localhost:8080
+cd front && npm ci && npm run dev             # página en http://localhost:8080
 
 # Demostraciones (cada una levanta su propia API)
 python scripts/demostrar_reanudacion.py   # corta la carga a mitad y la retoma
@@ -150,11 +151,14 @@ PreciosClaros-NewWorld/
 │   └── __main__.py         # comandos de consola: python -m carrito ...
 ├── consulta/
 │   └── app.py              # API de consulta (solo lectura) para el front
-├── front/                  # página web: HTML + JavaScript sin frameworks
-│   ├── index.html
-│   ├── app.js
-│   ├── estilos.css
-│   └── config.js           # dirección de la API de consulta
+├── front/                  # página web: React + TypeScript, compilada con Vite
+│   ├── Dockerfile          # compila con Node y sirve el resultado con nginx
+│   ├── public/config.js    # dirección de la API de consulta
+│   └── src/
+│       ├── App.tsx         # cabecera, pestañas y estado compartido (la lista)
+│       ├── paginas/        # una por pestaña: Comparar, Precios, Corridas, Rechazados
+│       ├── componentes/    # piezas: cantidad, resultado, errores, modo oscuro
+│       └── lib/            # pedidos a la API, formato de pesos y fechas, la lista
 ├── scripts/
 │   ├── demostrar_reanudacion.py  # mata una carga a mitad, la retoma y compara
 │   └── demostrar_incremental.py  # cambia los orígenes y muestra la segunda corrida
@@ -174,7 +178,7 @@ PreciosClaros-NewWorld/
 │   ├── test_incremental.py # la segunda corrida trae solo lo nuevo o cambiado
 │   ├── test_comparador.py
 │   └── test_consulta.py    # API de consulta y CORS
-├── docs/                   # documentación del proceso: etapas, decisiones, uso de IA, capturas
+├── docs/                   # documentación del proceso: etapas, uso de IA, capturas
 └── datos/
     ├── catalogo.csv        # los 40 productos del MVP, identificados por EAN
     ├── lista_ejemplo.csv   # una lista de compras para el comparador
@@ -365,15 +369,19 @@ tiene todos los productos.
 
 ## Front web, separado del backend
 
-El front (`front/`) es una página estática: HTML, CSS y JavaScript sin frameworks ni
-paso de compilación. No accede a la base: pide los datos por HTTP a la API de consulta
-(`consulta/app.py`), que abre la base en modo solo lectura. Son dos programas separados
-que se pueden levantar, cambiar y reemplazar por separado.
+El front (`front/`) está hecho con React y TypeScript. Node solo se usa para compilarlo:
+el resultado son archivos estáticos que sirve nginx. No accede a la base: pide los datos
+por HTTP a la API de consulta (`consulta/app.py`), que abre la base en modo solo lectura.
+Son dos programas separados que se pueden levantar, cambiar y reemplazar por separado.
+
+La lista de compras se guarda en el navegador, tiene modo claro y oscuro y se adapta al
+celular. Los totales y qué súper conviene los calcula siempre el backend. Detalle en
+[docs/etapas/etapa-8.md](docs/etapas/etapa-8.md).
 
 | Pestaña | Qué muestra | Endpoint |
 |---|---|---|
-| Comparar carrito | Cantidades por producto → total por súper, faltantes, el más barato y el ahorro | `POST /comparar` |
-| Precios por producto | Precio y fecha de cada producto en cada súper; en verde, el más bajo | `GET /productos` |
+| Comparar carrito | Buscador y lista de compras → total por súper, faltantes, el más barato y el ahorro | `POST /comparar` |
+| Precios por producto | Precio y fecha de cada producto en cada súper; con ★, el más bajo | `GET /productos` |
 | Corridas | Conciliación de cada corrida, con CUADRA / NO CUADRA | `GET /corridas` |
 | Rechazados | Filas rechazadas de la corrida elegida, con el dato original y el motivo | `GET /corridas/{n}/rechazos` |
 
@@ -382,9 +390,6 @@ página y la consola dan el mismo resultado. La API solo acepta pedidos del nave
 desde la dirección del front (CORS, variable `CONSULTA_ORIGEN_FRONT`).
 
 ## Decisiones importantes
-
-El registro completo, con alternativas descartadas, está en
-[docs/decisiones.md](docs/decisiones.md). Las principales:
 
 1. **Cada origen declara su formato** (encoding, separador, columnas, formato de precio
    y fecha) en `carrito/origenes.py`. No se adivina el encoding y cada origen acepta un
@@ -402,10 +407,11 @@ El registro completo, con alternativas descartadas, está en
    cada vez) y marca de agua con 1 hora de margen para la API (puede filtrar en el
    servidor). Lo que vuelve por el margen cae en «sin cambios».
 7. **Un súper con faltantes no compite** por el más barato: su total no es comparable.
-8. **Front y backend separados:** página estática sin frameworks que lee una API de solo
+8. **Front y backend separados:** página en React que lee una API de solo
    lectura (SQLite en `mode=ro`, CORS solo para el front).
 9. **Biblioteca estándar siempre que alcanza** (`csv`, `sqlite3`, `decimal`,
-   `argparse`). Dependencias: FastAPI, uvicorn, httpx y pytest.
+   `argparse`). Dependencias del backend: FastAPI, uvicorn, httpx y pytest. Del front:
+   React; Vite, TypeScript y Vitest solo para compilar y probar.
 
 ## Qué dejé para después
 
@@ -419,27 +425,31 @@ También: migraciones del esquema de la base (hoy, ante un cambio de esquema, se
 
 La idea nace de Mayorista Claro, un comparador de precios mayoristas del NEA escrito en Go
 en un proyecto en equipo en el que participé. Este repositorio **no reutiliza su código**:
-es una implementación nueva, enfocada en el pipeline de datos.
+es una implementación nueva, enfocada en el pipeline de datos. El diseño de la página toma
+ideas de su front (buscador, «Mi lista» al costado, recomendación destacada, modo oscuro),
+también con código propio.
 
 ## Documentación del proceso
 
 - [MANUAL.md](MANUAL.md): manual para quien no programa, con capturas.
 - [docs/etapas/](docs/etapas/): qué se hizo en cada etapa y qué hace cada archivo.
-- [docs/decisiones.md](docs/decisiones.md): decisiones técnicas con su motivo.
 - [docs/uso_ia.md](docs/uso_ia.md): registro del uso de IA.
 
 ## Uso de IA
 
-**Herramienta:** Claude Code (modelo Claude Opus 5.5), la única IA usada en el proyecto.
+**Herramienta:** Claude Code (modelos Claude Opus 5.5 y 5.6), la única IA usada en el proyecto.
 
 **Para qué:** proponer la estructura del repositorio y los datos de prueba sucios,
 escribir el código y las pruebas de cada etapa y redactar la documentación (`docs/`,
 este README y el MANUAL).
 
-**Cómo se trabajó:** por etapas. Antes de cada etapa, la IA presentó las decisiones
-técnicas con alternativas y una recomendación, y no avanzó hasta que las confirmé (están
-marcadas en [docs/decisiones.md](docs/decisiones.md)). Cada etapa quedó explicada archivo
+**Cómo se trabajó:** por etapas. La IA presentó las decisiones técnicas
+principales con alternativas y una recomendación, y esperó mi confirmación. Las menores, y
+las del front nuevo, las tomó durante el trabajo y las acepté al final. Cada etapa quedó explicada archivo
 por archivo en `docs/etapas/`, para revisarla y poder defender el código.
 
-**Un ejemplo de algo que me propuso y corregí:** *(pendiente: se completa después de
-probar el sistema en el ensayo de la etapa 8; ver [docs/uso_ia.md](docs/uso_ia.md))*.
+**Un ejemplo de algo que me propuso y corregí:** para la página web, la IA recomendó HTML y
+JavaScript sin frameworks y descartó React por sumar Node y más código. Primero lo
+acepté; después decidí cambiarla por un front en React, tomando como
+referencia el de Mayorista Claro. El backend no se tocó, porque front y backend ya estaban
+separados. El registro completo está en [docs/uso_ia.md](docs/uso_ia.md).

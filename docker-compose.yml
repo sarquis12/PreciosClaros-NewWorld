@@ -3,7 +3,7 @@
 #   api_simulada  (8000)  la API del Súper C, con 429 y Retry-After
 #   pipeline              corre `python -m carrito cargar` una vez y termina
 #   consulta      (8001)  API de solo lectura sobre la base, para el front
-#   front         (8080)  página web (HTML + JS) servida por nginx
+#   front         (8080)  página web (React, compilada con Node) servida por nginx
 #
 # La base, el informe y los rechazados quedan en ./salida de esta carpeta.
 
@@ -52,10 +52,8 @@ services:
         condition: service_completed_successfully
 
   front:
-    image: nginx:1.27-alpine
+    build: ./front
     ports:
       - "8080:80"
-    volumes:
-      - ./front:/usr/share/nginx/html:ro
     depends_on:
       - consulta

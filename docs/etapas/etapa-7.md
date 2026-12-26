@@ -44,8 +44,4 @@ Cada afirmación del MANUAL se contrastó con una corrida o con el código:
 - Lo que depende de programas externos (mensajes de Docker, cómo abre Excel un CSV) está
   escrito con la condición en la que vale («Excel configurado en español»).
 
-## Pendiente
-
-- El ejemplo de «algo que la IA propuso y corregí» se completa en el ensayo (etapa 8).
-- Conviene correr `docker compose up --build` en la máquina de Elias y, si se quiere,
-  reemplazar las capturas por propias de Windows.
+Las capturas `04` a `08` se rehicieron en la [etapa 8](etapa-8.md) con el front nuevo.
