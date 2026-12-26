@@ -178,7 +178,7 @@ PreciosClaros-NewWorld/
 │   ├── test_incremental.py # la segunda corrida trae solo lo nuevo o cambiado
 │   ├── test_comparador.py
 │   └── test_consulta.py    # API de consulta y CORS
-├── docs/                   # documentación del proceso: etapas, decisiones, uso de IA, capturas
+├── docs/                   # documentación del proceso: etapas, uso de IA, capturas
 └── datos/
     ├── catalogo.csv        # los 40 productos del MVP, identificados por EAN
     ├── lista_ejemplo.csv   # una lista de compras para el comparador
@@ -391,9 +391,6 @@ desde la dirección del front (CORS, variable `CONSULTA_ORIGEN_FRONT`).
 
 ## Decisiones importantes
 
-El registro completo, con alternativas descartadas, está en
-[docs/decisiones.md](docs/decisiones.md). Las principales:
-
 1. **Cada origen declara su formato** (encoding, separador, columnas, formato de precio
    y fecha) en `carrito/origenes.py`. No se adivina el encoding y cada origen acepta un
    solo formato de fecha: `05/06/2026` sería ambiguo.
@@ -436,7 +433,6 @@ también con código propio.
 
 - [MANUAL.md](MANUAL.md): manual para quien no programa, con capturas.
 - [docs/etapas/](docs/etapas/): qué se hizo en cada etapa y qué hace cada archivo.
-- [docs/decisiones.md](docs/decisiones.md): decisiones técnicas con su motivo.
 - [docs/uso_ia.md](docs/uso_ia.md): registro del uso de IA.
 
 ## Uso de IA
@@ -447,13 +443,13 @@ también con código propio.
 escribir el código y las pruebas de cada etapa y redactar la documentación (`docs/`,
 este README y el MANUAL).
 
-**Cómo se trabajó:** por etapas. Antes de cada etapa, la IA presentó las decisiones
-técnicas con alternativas y una recomendación, y no avanzó hasta que las confirmé (están
-marcadas en [docs/decisiones.md](docs/decisiones.md)). Cada etapa quedó explicada archivo
+**Cómo se trabajó:** por etapas. La IA presentó las decisiones técnicas
+principales con alternativas y una recomendación, y esperó mi confirmación. Las menores, y
+las del front nuevo, las tomó durante el trabajo y las acepté al final. Cada etapa quedó explicada archivo
 por archivo en `docs/etapas/`, para revisarla y poder defender el código.
 
 **Un ejemplo de algo que me propuso y corregí:** para la página web, la IA recomendó HTML y
-JavaScript sin frameworks y descartó React por sumar Node y más código (D17). Primero lo
+JavaScript sin frameworks y descartó React por sumar Node y más código. Primero lo
 acepté; después decidí cambiarla por un front en React, tomando como
 referencia el de Mayorista Claro. El backend no se tocó, porque front y backend ya estaban
 separados. El registro completo está en [docs/uso_ia.md](docs/uso_ia.md).
